@@ -1,0 +1,82 @@
+import AppKit
+import SwiftUI
+import FreefallCore
+
+/// View state for the form. (The @State macro isn't available with Command Line Tools alone.)
+final class SettingsForm: ObservableObject {
+    @Published var key: String = ""
+    @Published var saved = false
+}
+
+struct SettingsView: View {
+    @ObservedObject var settings = Settings.shared
+    @ObservedObject var form: SettingsForm
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            (Text("freefall").foregroundColor(Color(Brand.frost)) + Text(".").foregroundColor(Color(Brand.periwinkle)))
+                .font(.system(size: 26, weight: .heavy))
+            Text("See. Understand. Act.").font(.system(size: 13)).foregroundColor(Color(Brand.slate))
+
+            group("Anthropic API key") {
+                HStack {
+                    SecureField(settings.apiKey == nil ? "sk-ant-…" : "Saved in your Keychain", text: $form.key)
+                        .textFieldStyle(.roundedBorder)
+                    Button(form.saved ? "Saved" : "Save") {
+                        settings.apiKey = form.key
+                        form.key = ""
+                        form.saved = true
+                    }.disabled(form.key.isEmpty)
+                }
+                Text("Your key stays on this Mac. Each question sends one screenshot of the display under your mouse to Anthropic.")
+                    .font(.system(size: 11)).foregroundColor(Color(Brand.slate)).fixedSize(horizontal: false, vertical: true)
+            }
+
+            group("Model") {
+                TextField("Model", text: $settings.model).textFieldStyle(.roundedBorder)
+                Picker("Thinking", selection: $settings.effort) {
+                    Text("Quick").tag("low")
+                    Text("Balanced").tag("medium")
+                    Text("Thorough").tag("high")
+                }.pickerStyle(.segmented)
+            }
+
+            group("Voice") {
+                Toggle("Speak answers aloud", isOn: $settings.speakReplies)
+                Text("Hold the right ⌥ Option key and speak. Tap it to type instead. Esc stops.")
+                    .font(.system(size: 11)).foregroundColor(Color(Brand.slate))
+            }
+        }
+        .padding(24)
+        .frame(width: 440)
+        .background(Color(Brand.obsidian))
+        .preferredColorScheme(.dark)
+        .tint(Color(Brand.periwinkle))
+    }
+
+    private func group<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title.uppercased()).font(.system(size: 10, weight: .semibold)).foregroundColor(Color(Brand.slate))
+            content()
+        }
+    }
+}
+
+enum SettingsWindow {
+    private static var window: NSWindow?
+
+    static func show() {
+        if window == nil {
+            let w = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(form: SettingsForm())))
+            w.title = "Freefall Settings"
+            w.titlebarAppearsTransparent = true
+            w.backgroundColor = Brand.obsidian
+            w.styleMask.remove(.resizable)
+            w.isReleasedWhenClosed = false
+            window = w
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        window?.center()
+        window?.makeKeyAndOrderFront(nil)
+    }
+}
