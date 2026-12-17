@@ -6,6 +6,7 @@ import FreefallCore
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem!
     private let companion = Companion()
+    private let island = Island()
     private var session: LiveSession!
 
     func applicationDidFinishLaunching(_ note: Notification) {
@@ -16,15 +17,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.delegate = self
         statusItem.menu = menu
 
+        island.start()
+        // The menu bar icon lights up periwinkle whenever Freefall is active.
+        Activity.shared.onChange = { [weak self] state in
+            self?.statusItem.button?.image = state == .idle ? Brand.menuBarIcon()
+                : Brand.markImage(size: 16, color: state == .error ? NSColor(hex: 0xFBBF24) : Brand.periwinkle, template: false)
+        }
         companion.start()
         session = LiveSession(companion: companion)
         session.start()
 
-        Task {
-            _ = await Listener.requestPermissions()
-            Permissions.requestMissing()
-            if Settings.shared.apiKey == nil { SettingsWindow.show() }
-        }
+        // The guide asks for each permission with an explanation, instead of a burst of system prompts.
+        if Onboarding.isNeeded { Onboarding.show() }
     }
 
     /// A menu bar app has no visible main menu, but ⌘C/⌘V/⌘A/⌘Z in text fields are routed
@@ -59,8 +63,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(item("Type a Question…", #selector(typeQuestion)))
         menu.addItem(.separator())
         for missing in Permissions.missing() {
-            menu.addItem(item("⚠︎ Allow \(missing.name)…", #selector(openPermission(_:)), represented: missing.settingsURL))
+            menu.addItem(item("⚠︎ Allow \(missing.name)…", #selector(openGuide)))
         }
+        menu.addItem(item("Setup Guide…", #selector(openGuide)))
         menu.addItem(item("Settings…", #selector(openSettings), key: ","))
         menu.addItem(.separator())
         menu.addItem(item("Quit Freefall", #selector(NSApplication.terminate(_:)), key: "q"))
@@ -75,6 +80,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func typeQuestion() { session.openPrompt() }
     @objc private func openSettings() { SettingsWindow.show() }
+    @objc private func openGuide() { Onboarding.show() }
     @objc private func openPermission(_ sender: NSMenuItem) {
         if let url = sender.representedObject as? URL { NSWorkspace.shared.open(url) }
     }

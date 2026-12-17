@@ -10,6 +10,7 @@ final class LiveSession {
     private let speaker = Speaker()
     private let hotkey = Hotkey()
     private let settings = Settings.shared
+    private let activity = Activity.shared
     private lazy var prompt = PromptPanel { [weak self] text in self?.ask(text) }
 
     private var work: Task<Void, Never>?
@@ -18,11 +19,14 @@ final class LiveSession {
     private var listening = false
     private var recent: [Exchange] = []
     private var spokeThisTurn = false
+    private var stepCount = 0
 
     init(companion: Companion) {
         self.companion = companion
-        listener.onLevel = { [weak self] l in Task { @MainActor in self?.companion.setLevel(l) } }
-        listener.onPartial = { [weak self] t in Task { @MainActor in self?.companion.setCaption(t) } }
+        listener.onLevel = { [weak self] l in Task { @MainActor in self?.companion.setLevel(l); self?.activity.level = CGFloat(l) } }
+        listener.onPartial = { [weak self] t in Task { @MainActor in self?.companion.setCaption(t); self?.activity.set(.listening, t) } }
+        // When a walkthrough finishes, the island goes back to idle.
+        companion.onWalkthroughEnd = { [weak self] in self?.activity.settle(after: 0.5) }
     }
 
     func start() {
@@ -65,6 +69,7 @@ final class LiveSession {
             try listener.start()
             listening = true
             companion.setMood(.listening, caption: "Listening…")
+            activity.set(.listening, "")
         } catch {
             show(error)
         }
@@ -74,10 +79,10 @@ final class LiveSession {
         guard listening else { return }
         listening = false
         if held < 0 {                       // ⌥ was part of another shortcut
-            listener.cancel(); companion.setMood(.idle, caption: ""); return
+            listener.cancel(); companion.setMood(.idle, caption: ""); activity.set(.idle, ""); return
         }
         if held < 0.25 {                    // a tap: type instead of talk
-            listener.cancel(); companion.setMood(.idle, caption: ""); openPrompt(); return
+            listener.cancel(); companion.setMood(.idle, caption: ""); activity.set(.idle, ""); openPrompt(); return
         }
         work = Task { [weak self] in
             guard let self else { return }
@@ -85,6 +90,7 @@ final class LiveSession {
             if Task.isCancelled { return }
             if text.isEmpty {
                 self.companion.setMood(.idle, caption: "I didn't catch that.")
+                self.activity.set(.error, "I didn't catch that."); self.activity.settle(after: 1.5)
                 try? await Task.sleep(nanoseconds: 1_500_000_000)
                 if !Task.isCancelled, self.companion.mood == .idle { self.companion.setCaption("") }
                 return
@@ -98,6 +104,7 @@ final class LiveSession {
         if listening { listener.cancel(); listening = false }
         speaker.stop()
         companion.clear()
+        activity.set(.idle, "")
     }
 
     // MARK: - Asking
@@ -107,6 +114,7 @@ final class LiveSession {
         guard let key = settings.apiKey else { show(AssistantError.noKey); SettingsWindow.show(); return }
         let model = ClaudeAssistant(apiKey: key, model: settings.model, effort: settings.effort)
         companion.setMood(.thinking, caption: question)
+        activity.set(.thinking, question)
         work = Task { [weak self] in
             guard let self else { return }
             var t0 = Date()
@@ -124,28 +132,35 @@ final class LiveSession {
                         if !pointed { Log.timing("first point", since: t0) }
                         pointed = true
                         self.companion.append(target)
+                        self.stepCount += 1
+                        self.activity.set(.guiding(step: 1, of: 1), target.label)
                     case .sentence(let s):
                         if self.settings.speakReplies {
                             if answer == nil, !self.spokeThisTurn { Log.timing("first sentence", since: t0) }
                             self.spokeThisTurn = true
                             self.speaker.enqueue(s, voice: self.settings.voiceIdentifier)
+                            if !pointed { self.activity.set(.answering, s) }
                         }
                     case .done(let a):
                         answer = a
                     }
                 }
                 self.spokeThisTurn = false
+                self.stepCount = 0
                 guard let answer, !Task.isCancelled else { return }
                 Log.timing("answer complete", since: t0)
                 self.recent = Array((self.recent + [Exchange(question: question, answer: answer.speech)]).suffix(4))
                 if !pointed {
                     self.companion.setMood(.idle, caption: answer.speech)
+                    self.activity.set(.answering, answer.speech)
+                    self.activity.settle(after: max(4, Double(answer.speech.count) * 0.07))
                     self.fadeCaption(after: max(4, Double(answer.speech.count) * 0.07))
                 } else if !self.settings.speakReplies {
                     self.companion.setCaption(answer.speech)     // silent mode: the caption carries the answer
                 }
             } catch {
                 self.spokeThisTurn = false
+                self.stepCount = 0
                 if !Task.isCancelled { self.show(error) }
             }
         }
@@ -163,6 +178,8 @@ final class LiveSession {
 
     private func show(_ error: Error) {
         companion.setMood(.idle, caption: error.localizedDescription)
+        activity.set(.error, error.localizedDescription)
+        activity.settle(after: 6)
         fadeCaption(after: 6)
     }
 
