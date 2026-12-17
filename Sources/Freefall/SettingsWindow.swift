@@ -6,6 +6,8 @@ import FreefallCore
 final class SettingsForm: ObservableObject {
     @Published var key: String = ""
     @Published var saved = false
+    @Published var elevenKey: String = ""
+    @Published var elevenSaved = false
 }
 
 struct SettingsView: View {
@@ -39,6 +41,25 @@ struct SettingsView: View {
                     Text("Balanced").tag("medium")
                     Text("Thorough").tag("high")
                 }.pickerStyle(.segmented)
+            }
+
+            group("Natural voice (ElevenLabs)") {
+                HStack {
+                    SecureField(settings.elevenLabsKey == nil ? "ElevenLabs API key (optional)" : "Saved in your Keychain", text: $form.elevenKey)
+                        .textFieldStyle(.roundedBorder)
+                    Button(form.elevenSaved ? "Saved" : "Save") {
+                        settings.elevenLabsKey = form.elevenKey
+                        form.elevenKey = ""
+                        form.elevenSaved = true
+                    }.disabled(form.elevenKey.isEmpty)
+                    if settings.elevenLabsKey != nil {
+                        Button("Remove") { settings.elevenLabsKey = nil; form.elevenSaved = false }
+                    }
+                }
+                Text(settings.elevenLabsKey == nil
+                     ? "Optional. With a key, replies are spoken by a human-sounding voice (Flash v2.5). Only the reply text is sent to ElevenLabs, never your screen. Get a key at elevenlabs.io › Developers › API Keys."
+                     : "On. Replies use ElevenLabs; if it fails, Freefall falls back to the Mac voice.")
+                    .font(.system(size: 11)).foregroundColor(Color(Brand.slate)).fixedSize(horizontal: false, vertical: true)
             }
 
             group("Voice") {

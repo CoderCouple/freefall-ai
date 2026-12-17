@@ -8,6 +8,17 @@ final class LiveSession {
     private let companion: Companion
     private let listener = Listener()
     private let speaker = Speaker()
+    private var cloud: (key: String, voiceID: String, voice: ElevenLabsVoice)?
+
+    /// ElevenLabs when a key is set, otherwise the Mac's own voice.
+    private var cloudVoice: ElevenLabsVoice? {
+        guard let key = settings.elevenLabsKey else { cloud = nil; return nil }
+        if let c = cloud, c.key == key, c.voiceID == settings.elevenLabsVoiceID { return c.voice }
+        cloud?.voice.stop()
+        let v = ElevenLabsVoice(apiKey: key, voiceID: settings.elevenLabsVoiceID, fallback: speaker)
+        cloud = (key, settings.elevenLabsVoiceID, v)
+        return v
+    }
     private let hotkey = Hotkey()
     private let settings = Settings.shared
     private let activity = Activity.shared
@@ -45,6 +56,7 @@ final class LiveSession {
     private func startLooking() {
         prefetch?.task.cancel()
         prefetch = (Task { try await ScreenReader.capture() }, Date())
+        if settings.speakReplies { cloudVoice?.warmUp() }
         if let key = settings.apiKey {
             let m = ClaudeAssistant(apiKey: key, model: settings.model, effort: settings.effort)
             Task.detached(priority: .userInitiated) { await m.warmUp() }
@@ -109,6 +121,7 @@ final class LiveSession {
         work?.cancel(); work = nil
         if listening { listener.cancel(); listening = false }
         speaker.stop()
+        cloud?.voice.stop()
         companion.clear()
         activity.set(.idle, "")
     }
@@ -145,7 +158,8 @@ final class LiveSession {
                         if self.settings.speakReplies {
                             if answer == nil, !self.spokeThisTurn { Log.timing("first sentence", since: t0) }
                             self.spokeThisTurn = true
-                            self.speaker.enqueue(s, voice: self.settings.voiceIdentifier)
+                            if let cloud = self.cloudVoice { cloud.enqueue(s) }
+                            else { self.speaker.enqueue(s, voice: self.settings.voiceIdentifier) }
                             if !pointed { self.activity.set(.answering, s) }
                         }
                     case .done(let a):

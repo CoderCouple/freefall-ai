@@ -19,7 +19,19 @@ public final class Settings: ObservableObject {
         effort = defaults.string(forKey: "effort") ?? "low"
         speakReplies = defaults.object(forKey: "speakReplies") as? Bool ?? true
         voiceIdentifier = defaults.string(forKey: "voiceIdentifier") ?? ""
+        elevenLabsVoiceID = defaults.string(forKey: "elevenLabsVoiceID") ?? ""
     }
+
+    /// ElevenLabs key for the natural cloud voice; nil means use the Mac's own voice.
+    public var elevenLabsKey: String? {
+        get { Keychain.read("elevenlabs-api-key") ?? ProcessInfo.processInfo.environment["ELEVENLABS_API_KEY"] }
+        set {
+            if let v = newValue?.trimmingCharacters(in: .whitespacesAndNewlines), !v.isEmpty { Keychain.write("elevenlabs-api-key", v) }
+            else { Keychain.delete("elevenlabs-api-key") }
+            objectWillChange.send()
+        }
+    }
+    @Published public var elevenLabsVoiceID: String { didSet { defaults.set(elevenLabsVoiceID, forKey: "elevenLabsVoiceID") } }
 
     /// The Anthropic key: Keychain first, then the environment (handy for `swift run`).
     public var apiKey: String? {

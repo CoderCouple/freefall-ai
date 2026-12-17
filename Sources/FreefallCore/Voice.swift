@@ -127,7 +127,7 @@ public enum ListenerError: LocalizedError {
 }
 
 /// Speaks answers with the system voice (fully local).
-public final class Speaker: NSObject, @unchecked Sendable {
+public final class Speaker: NSObject, @unchecked Sendable, SpeechOutput {
     private let synth = AVSpeechSynthesizer()
 
     public func say(_ text: String, voice: String = "") {
@@ -165,4 +165,6 @@ public final class Speaker: NSObject, @unchecked Sendable {
     public static var onlyBasicVoices: Bool { (bestVoice?.quality ?? .default) == .default }
 
     public func stop() { if synth.isSpeaking { synth.stopSpeaking(at: .immediate) } }
+
+    public func enqueue(_ sentence: String) { enqueue(sentence, voice: "") }
 }
