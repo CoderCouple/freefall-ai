@@ -87,9 +87,7 @@ enum Onboarding {
             window = w
         }
         state.startPolling()
-        NSApp.activate(ignoringOtherApps: true)
-        window?.center()
-        window?.makeKeyAndOrderFront(nil)
+        window?.showInFront()
     }
 
     static func close() {

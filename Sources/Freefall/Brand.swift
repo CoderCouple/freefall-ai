@@ -68,3 +68,17 @@ extension NSColor {
                   blue: CGFloat(hex & 0xFF) / 255, alpha: alpha)
     }
 }
+
+extension NSWindow {
+    /// Brings a menu bar app's window to the front. `activate(ignoringOtherApps:)` is ignored on
+    /// macOS 14+, so the window would otherwise open behind whatever app the user is in.
+    func showInFront() {
+        if #available(macOS 14.0, *) { NSApp.activate() } else { NSApp.activate(ignoringOtherApps: true) }
+        center()
+        orderFrontRegardless()
+        makeKeyAndOrderFront(nil)
+        // Float for a moment so it lands above the frontmost app, then behave like a normal window.
+        level = .floating
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.level = .normal }
+    }
+}

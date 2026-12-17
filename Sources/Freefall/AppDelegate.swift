@@ -54,6 +54,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSApp.mainMenu = main
     }
 
+    /// Opening Freefall again (Finder, Spotlight, Launchpad) while it runs shows Settings —
+    /// the way back in when the menu bar icon is hidden behind the notch.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if Onboarding.isNeeded { Onboarding.show() } else { SettingsWindow.show() }
+        return false
+    }
+
     // Rebuilt each time so permission status is current.
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()

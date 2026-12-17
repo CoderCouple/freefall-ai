@@ -108,8 +108,6 @@ enum SettingsWindow {
             w.isReleasedWhenClosed = false
             window = w
         }
-        NSApp.activate(ignoringOtherApps: true)
-        window?.center()
-        window?.makeKeyAndOrderFront(nil)
+        window?.showInFront()
     }
 }

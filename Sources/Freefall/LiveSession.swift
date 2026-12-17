@@ -289,7 +289,8 @@ final class PromptPanel: NSObject, NSTextFieldDelegate {
         panel.setFrameOrigin(origin)
         field.stringValue = ""
         previousApp = NSWorkspace.shared.frontmostApplication
-        NSApp.activate(ignoringOtherApps: true)
+        if #available(macOS 14.0, *) { NSApp.activate() } else { NSApp.activate(ignoringOtherApps: true) }
+        panel.orderFrontRegardless()
         panel.makeKeyAndOrderFront(nil)
         panel.makeFirstResponder(field)
     }
