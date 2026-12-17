@@ -10,6 +10,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp ".build/$CONFIG/Freefall" "$APP/Contents/MacOS/Freefall"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
+cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 # Ad-hoc signature pinned to the bundle id. Permissions may need re-granting after rebuilds
 # until a stable signing identity is set up.
 codesign --force --sign - -r='designated => identifier "ai.freefall.app"' "$APP"
