@@ -64,6 +64,11 @@ final class LiveSession {
 
     private func pressed() {
         interrupt()
+        if let problem = Listener.permissionProblem {
+            show(ListenerError.message(problem))
+            Onboarding.show()
+            return
+        }
         startLooking()
         do {
             try listener.start()
@@ -89,8 +94,9 @@ final class LiveSession {
             let text = await self.listener.finish()
             if Task.isCancelled { return }
             if text.isEmpty {
-                self.companion.setMood(.idle, caption: "I didn't catch that.")
-                self.activity.set(.error, "I didn't catch that."); self.activity.settle(after: 1.5)
+                let why = self.listener.lastProblem ?? "I didn’t catch that. Hold right ⌥ while you talk."
+                self.companion.setMood(.idle, caption: why)
+                self.activity.set(.error, why); self.activity.settle(after: 4)
                 try? await Task.sleep(nanoseconds: 1_500_000_000)
                 if !Task.isCancelled, self.companion.mood == .idle { self.companion.setCaption("") }
                 return
@@ -111,6 +117,7 @@ final class LiveSession {
 
     func ask(_ question: String) {
         work?.cancel()
+        if let command = QuickCommand.match(question), run(command) { return }
         guard let key = settings.apiKey else { show(AssistantError.noKey); SettingsWindow.show(); return }
         let model = ClaudeAssistant(apiKey: key, model: settings.model, effort: settings.effort)
         companion.setMood(.thinking, caption: question)
@@ -164,6 +171,30 @@ final class LiveSession {
                 if !Task.isCancelled { self.show(error) }
             }
         }
+    }
+
+    /// Opens an app or a website locally. Returns false when the app can't be found,
+    /// so the question falls through to the model.
+    private func run(_ command: QuickCommand) -> Bool {
+        prefetch?.task.cancel(); prefetch = nil
+        switch command {
+        case .openURL(let url):
+            NSWorkspace.shared.open(url)
+            done("Opening \(url.host ?? url.absoluteString)")
+            return true
+        case .openApp(let name):
+            guard let app = AppFinder.find(name) else { return false }
+            NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
+            done("Opening \(app.deletingPathExtension().lastPathComponent)")
+            return true
+        }
+    }
+
+    private func done(_ message: String) {
+        companion.setMood(.idle, caption: message)
+        activity.set(.answering, message)
+        activity.settle(after: 1.5)
+        fadeCaption(after: 1.5)
     }
 
     private func resolve(_ p: Pointer, on screen: ScreenContext) -> Companion.Target? {
@@ -272,4 +303,31 @@ final class PromptPanel: NSObject, NSTextFieldDelegate {
 /// Borderless panels refuse keyboard focus unless told otherwise.
 final class KeyablePanel: NSPanel {
     override var canBecomeKey: Bool { true }
+}
+
+/// Finds an installed app by spoken name: exact match first, then the closest prefix.
+enum AppFinder {
+    static func find(_ spoken: String) -> URL? {
+        let want = normalize(spoken)
+        let fm = FileManager.default
+        let dirs = ["/Applications", "/System/Applications", "/System/Applications/Utilities",
+                    "/Applications/Utilities", NSHomeDirectory() + "/Applications", "/System/Library/CoreServices"]
+        var apps: [URL] = []
+        for d in dirs {
+            for name in (try? fm.contentsOfDirectory(atPath: d)) ?? [] where name.hasSuffix(".app") {
+                apps.append(URL(fileURLWithPath: d).appendingPathComponent(name))
+            }
+        }
+        let named = apps.map { ($0, normalize($0.deletingPathExtension().lastPathComponent)) }
+        if let exact = named.first(where: { $0.1 == want }) { return exact.0 }
+        // "chrome" → Google Chrome, "vs code" → Visual Studio Code is too far; keep it to prefix/word matches.
+        return named.filter { $0.1.hasPrefix(want) || $0.1.split(separator: " ").contains(where: { $0 == want }) }
+            .min { $0.1.count < $1.1.count }?.0
+    }
+
+    private static func normalize(_ s: String) -> String {
+        s.lowercased().folding(options: .diacriticInsensitive, locale: nil)
+            .replacingOccurrences(of: "[^a-z0-9 ]", with: "", options: .regularExpression)
+            .trimmingCharacters(in: .whitespaces)
+    }
 }

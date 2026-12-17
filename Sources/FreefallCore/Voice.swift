@@ -9,6 +9,8 @@ public final class Listener: @unchecked Sendable {
     private var task: SFSpeechRecognitionTask?
     private let recognizer = SFSpeechRecognizer(locale: Locale.current) ?? SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
     private var latest = ""
+    private var isFinal = false
+    private var failure: String?
     private let lock = NSLock()
 
     /// Microphone level 0…1, for the listening animation.
@@ -18,6 +20,16 @@ public final class Listener: @unchecked Sendable {
     public init() {}
 
     public var isOnDevice: Bool { recognizer?.supportsOnDeviceRecognition ?? false }
+
+    /// Why listening can't start, in words the island can show; nil when ready.
+    public static var permissionProblem: String? {
+        if AVCaptureDevice.authorizationStatus(for: .audio) != .authorized { return "Microphone isn’t allowed. Open Setup Guide to turn it on." }
+        if SFSpeechRecognizer.authorizationStatus() != .authorized { return "Speech Recognition isn’t allowed. Open Setup Guide to turn it on." }
+        return nil
+    }
+
+    /// What went wrong in the last attempt, if recognition failed rather than heard silence.
+    public var lastProblem: String? { lock.lock(); defer { lock.unlock() }; return failure }
 
     public static func requestPermissions() async -> Bool {
         let speech = await withCheckedContinuation { c in
@@ -32,10 +44,11 @@ public final class Listener: @unchecked Sendable {
         guard let recognizer, recognizer.isAvailable else { throw ListenerError.unavailable }
         let req = SFSpeechAudioBufferRecognitionRequest()
         req.shouldReportPartialResults = true
-        if recognizer.supportsOnDeviceRecognition { req.requiresOnDeviceRecognition = true }
+        // Prefer on-device; never require it, since it fails outright when Dictation assets are missing.
+        req.requiresOnDeviceRecognition = false
         req.addsPunctuation = true
         request = req
-        set("")
+        set(""); lock.lock(); isFinal = false; failure = nil; lock.unlock()
 
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
@@ -45,11 +58,17 @@ public final class Listener: @unchecked Sendable {
         }
         engine.prepare()
         try engine.start()
-        task = recognizer.recognitionTask(with: req) { [weak self] result, _ in
-            guard let self, let result else { return }
-            let text = result.bestTranscription.formattedString
-            self.set(text)
-            self.onPartial?(text)
+        task = recognizer.recognitionTask(with: req) { [weak self] result, error in
+            guard let self else { return }
+            if let result {
+                let text = result.bestTranscription.formattedString
+                self.set(text)
+                self.lock.lock(); self.isFinal = result.isFinal; self.lock.unlock()
+                self.onPartial?(text)
+            }
+            if let error = error as NSError?, !(error.domain == "kAFAssistantErrorDomain" && error.code == 216) {  // 216 = cancelled by us
+                self.lock.lock(); self.failure = Self.describe(error); self.isFinal = true; self.lock.unlock()
+            }
         }
     }
 
@@ -58,7 +77,11 @@ public final class Listener: @unchecked Sendable {
         request?.endAudio()
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
-        try? await Task.sleep(nanoseconds: 350_000_000)
+        // Wait for the recognizer's final result (usually 100–400 ms), up to 1.5 s.
+        for _ in 0..<30 {
+            if finalArrived() { break }
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
         let text = get()
         task?.cancel(); task = nil; request = nil
         return text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -70,6 +93,16 @@ public final class Listener: @unchecked Sendable {
         if engine.isRunning { engine.stop() }
         engine.inputNode.removeTap(onBus: 0)
     }
+
+    private static func describe(_ e: NSError) -> String {
+        if e.domain == "kAFAssistantErrorDomain", e.code == 1101 || e.code == 1700 {
+            return "Speech recognition is off. Turn on Dictation in System Settings › Keyboard."
+        }
+        if e.domain == "kAFAssistantErrorDomain", e.code == 1110 { return "I didn’t hear any speech. Hold right ⌥ while you talk." }
+        return "Speech recognition failed: \(e.localizedDescription)"
+    }
+
+    private func finalArrived() -> Bool { lock.withLock { isFinal } }
 
     private func set(_ s: String) { lock.lock(); latest = s; lock.unlock() }
     private func get() -> String { lock.lock(); defer { lock.unlock() }; return latest }
@@ -84,8 +117,13 @@ public final class Listener: @unchecked Sendable {
 }
 
 public enum ListenerError: LocalizedError {
-    case unavailable
-    public var errorDescription: String? { "Speech recognition isn't available. Check Settings › Privacy › Speech Recognition." }
+    case unavailable, message(String)
+    public var errorDescription: String? {
+        switch self {
+        case .unavailable: return "Speech recognition isn’t available. Check System Settings › Privacy & Security › Speech Recognition."
+        case .message(let m): return m
+        }
+    }
 }
 
 /// Speaks answers with the system voice (fully local).

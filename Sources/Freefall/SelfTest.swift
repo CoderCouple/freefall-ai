@@ -77,6 +77,15 @@ enum SelfTest {
         check("stream: first point arrives early", firstPointAt >= 0 && firstPointAt < reply.count / 2, "at char \(firstPointAt) of \(reply.count)")
         check("stream: final text parses", (try? Prompt.parse(parser.text, screen: screen))?.pointers.count == 2)
 
+        print("\n== Quick commands ==")
+        check("'Open Safari.' opens an app", QuickCommand.match("Open Safari.") == .openApp("Safari"))
+        check("'open the notes app' → Notes", QuickCommand.match("open the notes app") == .openApp("notes"))
+        check("'go to github.com/AshixLab' keeps case", QuickCommand.match("go to github.com/AshixLab") == .openURL(URL(string: "https://github.com/AshixLab")!))
+        check("questions go to the model", QuickCommand.match("where is the share button?") == nil)
+        check("long requests go to the model", QuickCommand.match("open the settings for notifications and sounds") == nil)
+        check("finds Safari on disk", AppFinder.find("safari")?.lastPathComponent == "Safari.app")
+        check("finds System Settings by prefix", AppFinder.find("system settings")?.lastPathComponent == "System Settings.app")
+
         print("\n== Brand ==")
         check("chevron tip is centred at the bottom", Brand.chevron(width: 20, thickness: 5).boundingBox == CGRect(x: 0, y: 0, width: 20, height: 15))
 
