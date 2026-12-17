@@ -13,8 +13,11 @@ final class LiveSession {
     private lazy var prompt = PromptPanel { [weak self] text in self?.ask(text) }
 
     private var work: Task<Void, Never>?
+    /// Screen read started the moment the key goes down, so it is ready when the question is.
+    private var prefetch: (task: Task<ScreenContext, Error>, at: Date)?
     private var listening = false
     private var recent: [Exchange] = []
+    private var spokeThisTurn = false
 
     init(companion: Companion) {
         self.companion = companion
@@ -29,12 +32,35 @@ final class LiveSession {
         hotkey.start()
     }
 
-    func openPrompt() { prompt.show(near: ScreenReader.mouseLocation()) }
+    func openPrompt() {
+        startLooking()
+        prompt.show(near: ScreenReader.mouseLocation())
+    }
+
+    /// Kicks off the screenshot, the element read and the connection warm-up in parallel.
+    private func startLooking() {
+        prefetch?.task.cancel()
+        prefetch = (Task { try await ScreenReader.capture() }, Date())
+        if let key = settings.apiKey {
+            let m = ClaudeAssistant(apiKey: key, model: settings.model, effort: settings.effort)
+            Task.detached(priority: .userInitiated) { await m.warmUp() }
+        }
+    }
+
+    /// The prefetched screen if it is recent, otherwise a fresh one.
+    private func takeScreen() async throws -> ScreenContext {
+        if let p = prefetch, Date().timeIntervalSince(p.at) < 20 {
+            prefetch = nil
+            return try await p.task.value
+        }
+        return try await ScreenReader.capture()
+    }
 
     // MARK: - Hotkey
 
     private func pressed() {
         interrupt()
+        startLooking()
         do {
             try listener.start()
             listening = true
@@ -83,25 +109,43 @@ final class LiveSession {
         companion.setMood(.thinking, caption: question)
         work = Task { [weak self] in
             guard let self else { return }
+            var t0 = Date()
             do {
-                let screen = try await ScreenReader.capture()
-                let answer = try await model.answer(question, screen: screen, recent: self.recent)
-                if Task.isCancelled { return }
+                let screen = try await self.takeScreen()
+                t0 = Date()
+                var pointed = false
+                var answer: Answer?
+                for try await event in model.stream(question, screen: screen, recent: self.recent) {
+                    if Task.isCancelled { return }
+                    switch event {
+                    case .pointer(let p):
+                        // The cursor takes off on the first point, while the sentence is still streaming.
+                        guard let target = self.resolve(p, on: screen) else { continue }
+                        if !pointed { Log.timing("first point", since: t0) }
+                        pointed = true
+                        self.companion.append(target)
+                    case .sentence(let s):
+                        if self.settings.speakReplies {
+                            if answer == nil, !self.spokeThisTurn { Log.timing("first sentence", since: t0) }
+                            self.spokeThisTurn = true
+                            self.speaker.enqueue(s, voice: self.settings.voiceIdentifier)
+                        }
+                    case .done(let a):
+                        answer = a
+                    }
+                }
+                self.spokeThisTurn = false
+                guard let answer, !Task.isCancelled else { return }
+                Log.timing("answer complete", since: t0)
                 self.recent = Array((self.recent + [Exchange(question: question, answer: answer.speech)]).suffix(4))
-                if self.settings.speakReplies { self.speaker.say(answer.speech, voice: self.settings.voiceIdentifier) }
-                let targets = answer.pointers.compactMap { self.resolve($0, on: screen) }
-                if targets.isEmpty {
+                if !pointed {
                     self.companion.setMood(.idle, caption: answer.speech)
                     self.fadeCaption(after: max(4, Double(answer.speech.count) * 0.07))
-                } else {
-                    // Say the answer in the first caption, then let each step speak for itself.
-                    var steps = targets
-                    if targets.count == 1 || !self.settings.speakReplies {
-                        steps[0] = .init(point: targets[0].point, frame: targets[0].frame, label: answer.speech)
-                    }
-                    self.companion.walk(steps)
+                } else if !self.settings.speakReplies {
+                    self.companion.setCaption(answer.speech)     // silent mode: the caption carries the answer
                 }
             } catch {
+                self.spokeThisTurn = false
                 if !Task.isCancelled { self.show(error) }
             }
         }

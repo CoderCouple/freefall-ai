@@ -55,6 +55,11 @@ final class Companion {
         beginStep()
     }
 
+    /// Adds a step to the current walkthrough, or starts one. Lets points arrive one by one.
+    func append(_ t: Target) {
+        if mood == .pointing, !targets.isEmpty { targets.append(t) } else { walk([t]) }
+    }
+
     func clear() {
         targets = []; flight = nil; caption = ""
         mood = .idle

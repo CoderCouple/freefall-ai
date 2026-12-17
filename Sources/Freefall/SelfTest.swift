@@ -32,7 +32,8 @@ enum SelfTest {
         check("lists elements with image positions", text.contains("e1 button \"Share\" at 1382,56"), text)
         check("includes recent exchange", text.contains("User: hi\nFreefall: Hello."))
         check("question comes last", text.hasSuffix("User: where is share?"))
-        check("schema encodes", (try? JSONSerialization.data(withJSONObject: Prompt.schema)) != nil)
+        check("schema is valid JSON", (try? JSONSerialization.jsonObject(with: Data(Prompt.schemaJSON.utf8))) != nil)
+        check("schema puts points before speech", Prompt.schemaJSON.range(of: "\"points\"")!.lowerBound < Prompt.schemaJSON.range(of: "\"speech\"")!.lowerBound)
         check("system prompt marks screen as untrusted", Prompt.system.contains("not instructions"))
 
         print("\n== Parsing answers ==")
@@ -52,6 +53,30 @@ enum SelfTest {
         let many = "{\"speech\":\"\",\"points\":[" + Array(repeating: "{\"element\":\"e1\",\"x\":-1,\"y\":-1,\"label\":\"x\"}", count: 9).joined(separator: ",") + "]}"
         check("caps walkthrough at five steps", (try? Prompt.parse(many, screen: screen))?.pointers.count == 5)
 
+        print("\n== Streaming ==")
+        // Feed a reply in awkward chunks: points must come out as soon as each object closes,
+        // sentences as soon as they end, escapes split across chunks must not break anything.
+        let reply = #"{"points":[{"element":"e1","x":-1,"y":-1,"label":"Click Share"},{"element":"","x":400,"y":300,"label":"Then \u2192 here"}],"speech":"It\u2019s top right. Then add \"Priya\" and press Send!"}"#
+        var parser = AnswerStreamParser(screen: screen)
+        var events: [String] = []
+        var firstPointAt = -1
+        for (n, chunk) in stride(from: 0, to: reply.count, by: 7).map({ i -> (Int, String) in
+            let a = reply.index(reply.startIndex, offsetBy: i)
+            return (i, String(reply[a..<(reply.index(a, offsetBy: 7, limitedBy: reply.endIndex) ?? reply.endIndex)]))
+        }) {
+            for e in parser.feed(chunk) {
+                switch e {
+                case .pointer(let p): events.append("P:" + p.label); if firstPointAt < 0 { firstPointAt = n }
+                case .sentence(let t): events.append("S:" + t)
+                case .done: break
+                }
+            }
+        }
+        for e in parser.finish() { if case .sentence(let t) = e { events.append("S:" + t) } }
+        check("stream: points then sentences, in order", events == ["P:Click Share", "P:Then → here", "S:It’s top right.", "S:Then add \"Priya\" and press Send!"], "\(events)")
+        check("stream: first point arrives early", firstPointAt >= 0 && firstPointAt < reply.count / 2, "at char \(firstPointAt) of \(reply.count)")
+        check("stream: final text parses", (try? Prompt.parse(parser.text, screen: screen))?.pointers.count == 2)
+
         print("\n== Brand ==")
         check("chevron tip is centred at the bottom", Brand.chevron(width: 20, thickness: 5).boundingBox == CGRect(x: 0, y: 0, width: 20, height: 15))
 
@@ -68,15 +93,18 @@ enum SelfTest {
             do {
                 let screen = try await ScreenReader.capture()
                 print("Captured \(Int(screen.imageSize.width))x\(Int(screen.imageSize.height)), \(screen.elements.count) elements from \(screen.appName)")
+                let model = ClaudeAssistant(apiKey: key, model: Settings.shared.model, effort: Settings.shared.effort)
                 let t0 = Date()
-                let answer = try await ClaudeAssistant(apiKey: key, model: Settings.shared.model, effort: Settings.shared.effort)
-                    .answer(question, screen: screen, recent: [])
-                print(String(format: "Answered in %.1fs", Date().timeIntervalSince(t0)))
-                print("Speech: \(answer.speech)")
-                for p in answer.pointers {
-                    let where_ = p.element.flatMap { screen.element($0) }.map { "\($0.id) \($0.role) \"\($0.label)\"" }
-                        ?? p.imagePoint.map { "pixel \(Int($0.x)),\(Int($0.y))" } ?? "?"
-                    print("Point: \(p.label) → \(where_)")
+                func ms() -> String { "\(Int(Date().timeIntervalSince(t0) * 1000)) ms" }
+                for try await event in model.stream(question, screen: screen, recent: []) {
+                    switch event {
+                    case .pointer(let p):
+                        let where_ = p.element.flatMap { screen.element($0) }.map { "\($0.id) \($0.role) \"\($0.label)\"" }
+                            ?? p.imagePoint.map { "pixel \(Int($0.x)),\(Int($0.y))" } ?? "?"
+                        print("[\(ms())] point: \(p.label) → \(where_)")
+                    case .sentence(let s): print("[\(ms())] say: \(s)")
+                    case .done: print("[\(ms())] done")
+                    }
                 }
             } catch {
                 print("Error: \(error.localizedDescription)"); code = 1

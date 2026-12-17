@@ -94,6 +94,12 @@ public final class Speaker: NSObject, @unchecked Sendable {
 
     public func say(_ text: String, voice: String = "") {
         stop()
+        enqueue(text, voice: voice)
+    }
+
+    /// Adds a sentence after whatever is already being spoken, so speech can start
+    /// on the first sentence while the rest of the answer is still streaming.
+    public func enqueue(_ text: String, voice: String = "") {
         let u = AVSpeechUtterance(string: text)
         u.voice = voice.isEmpty ? AVSpeechSynthesisVoice(language: Locale.current.identifier) : AVSpeechSynthesisVoice(identifier: voice)
         u.rate = AVSpeechUtteranceDefaultSpeechRate * 1.05
