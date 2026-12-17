@@ -24,23 +24,35 @@ public final class Settings: ObservableObject {
 
     /// ElevenLabs key for the natural cloud voice; nil means use the Mac's own voice.
     public var elevenLabsKey: String? {
-        get { Keychain.read("elevenlabs-api-key") ?? ProcessInfo.processInfo.environment["ELEVENLABS_API_KEY"] }
-        set {
-            if let v = newValue?.trimmingCharacters(in: .whitespacesAndNewlines), !v.isEmpty { Keychain.write("elevenlabs-api-key", v) }
-            else { Keychain.delete("elevenlabs-api-key") }
-            objectWillChange.send()
-        }
+        get { cached("elevenlabs-api-key", env: "ELEVENLABS_API_KEY") }
+        set { store("elevenlabs-api-key", newValue) }
     }
     @Published public var elevenLabsVoiceID: String { didSet { defaults.set(elevenLabsVoiceID, forKey: "elevenLabsVoiceID") } }
 
     /// The Anthropic key: Keychain first, then the environment (handy for `swift run`).
     public var apiKey: String? {
-        get { Keychain.read("anthropic-api-key") ?? ProcessInfo.processInfo.environment["ANTHROPIC_API_KEY"] }
-        set {
-            if let v = newValue?.trimmingCharacters(in: .whitespacesAndNewlines), !v.isEmpty { Keychain.write("anthropic-api-key", v) }
-            else { Keychain.delete("anthropic-api-key") }
-            objectWillChange.send()
-        }
+        get { cached("anthropic-api-key", env: "ANTHROPIC_API_KEY") }
+        set { store("anthropic-api-key", newValue) }
+    }
+
+    /// Secrets are read from the Keychain once per launch and kept in memory. Every Keychain
+    /// read can trigger a macOS access prompt, and keys are needed on every question.
+    private var secrets: [String: String?] = [:]
+    private let secretsLock = NSLock()
+
+    private func cached(_ account: String, env: String) -> String? {
+        secretsLock.lock(); defer { secretsLock.unlock() }
+        if let hit = secrets[account] { return hit }
+        let value = Keychain.read(account) ?? ProcessInfo.processInfo.environment[env]
+        secrets[account] = .some(value)
+        return value
+    }
+
+    private func store(_ account: String, _ newValue: String?) {
+        let v = newValue?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let v, !v.isEmpty { Keychain.write(account, v) } else { Keychain.delete(account) }
+        secretsLock.lock(); secrets[account] = .some(v?.isEmpty == false ? v : nil); secretsLock.unlock()
+        objectWillChange.send()
     }
 }
 
