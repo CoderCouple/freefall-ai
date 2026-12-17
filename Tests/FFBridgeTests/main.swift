@@ -335,7 +335,9 @@ await test("loopback: pair, connect, exchange commands and messages on 127.0.0.1
     await expectAsync(await cIn.next(where: { $0 == .message(.status(state: .thinking, text: "Looking")) }) != nil, "status delivered")
 
     // Approval flow: phone may approve only the pending id.
-    let req = ApprovalRequest(id: "ap-1", summary: "Send message", details: "to Bob", expires: Date().addingTimeInterval(30))
+    // Whole seconds: Date ↔ unix-seconds conversion can be off by one ulp, which breaks `==`.
+    let req = ApprovalRequest(id: "ap-1", summary: "Send message", details: "to Bob",
+                              expires: Date(timeIntervalSince1970: (Date().timeIntervalSince1970 + 30).rounded()))
     await server.send(.approvalRequest(req))
     await expectAsync(await cIn.next(where: { $0 == .message(.approvalRequest(req)) }) != nil, "approval delivered")
     await client.send(.approve(id: "forged", scope: .once))
