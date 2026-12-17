@@ -34,6 +34,12 @@ let package = Package(
             name: "FFBridge",
             path: "Sources/FFBridge"
         ),
+        // A stand-in Mac for developing the iPhone app: `swift run FFBridgeDemo`.
+        .executableTarget(
+            name: "FFBridgeDemo",
+            dependencies: ["FFBridge"],
+            path: "Sources/FFBridgeDemo"
+        ),
         // Bridge tests as a binary (Command Line Tools have no XCTest): .build/debug/FFBridgeTests
         .executableTarget(
             name: "FFBridgeTests",
