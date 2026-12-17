@@ -43,6 +43,18 @@ struct SettingsView: View {
 
             group("Voice") {
                 Toggle("Speak answers aloud", isOn: $settings.speakReplies)
+                HStack {
+                    Text("Voice: \(Speaker.bestVoice.map { "\($0.name)\($0.quality == .premium ? " (Premium)" : $0.quality == .enhanced ? " (Enhanced)" : "")" } ?? "System")")
+                        .font(.system(size: 12)).foregroundColor(Color(Brand.frost))
+                    Spacer()
+                    Button(Speaker.onlyBasicVoices ? "Get a natural voice…" : "Change voice…") {
+                        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.universalaccess?SpokenContent")!)
+                    }
+                }
+                if Speaker.onlyBasicVoices {
+                    Text("Only basic voices are installed, so replies sound robotic. In Spoken Content › System Voice › Manage Voices, download a Premium English voice (for example Zoe or Ava). Freefall switches to it automatically.")
+                        .font(.system(size: 11)).foregroundColor(Color(Brand.slate)).fixedSize(horizontal: false, vertical: true)
+                }
                 Text("Hold the right ⌥ Option key and speak. Tap it to type instead. Esc stops.")
                     .font(.system(size: 11)).foregroundColor(Color(Brand.slate))
             }

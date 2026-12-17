@@ -139,10 +139,30 @@ public final class Speaker: NSObject, @unchecked Sendable {
     /// on the first sentence while the rest of the answer is still streaming.
     public func enqueue(_ text: String, voice: String = "") {
         let u = AVSpeechUtterance(string: text)
-        u.voice = voice.isEmpty ? AVSpeechSynthesisVoice(language: Locale.current.identifier) : AVSpeechSynthesisVoice(identifier: voice)
-        u.rate = AVSpeechUtteranceDefaultSpeechRate * 1.05
+        u.voice = voice.isEmpty ? Self.bestVoice : (AVSpeechSynthesisVoice(identifier: voice) ?? Self.bestVoice)
+        // Premium voices sound most natural at their own default pace; the basic ones a touch faster.
+        u.rate = AVSpeechUtteranceDefaultSpeechRate * ((u.voice?.quality ?? .default) == .default ? 1.05 : 1.0)
+        u.prefersAssistiveTechnologySettings = false
         synth.speak(u)
     }
+
+    /// The most natural installed voice for the user's language: Premium, then Enhanced, then
+    /// the system default. Re-read each time so a newly downloaded voice is used immediately.
+    public static var bestVoice: AVSpeechSynthesisVoice? {
+        let lang = Locale.current.language.languageCode?.identifier ?? "en"
+        let region = Locale.current.identifier.replacingOccurrences(of: "_", with: "-")
+        let candidates = AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix(lang) }
+            // Novelty voices (Bells, Boing, Whisper…) are flagged; never pick them.
+            .filter { !$0.voiceTraits.contains(.isNoveltyVoice) }
+        func score(_ v: AVSpeechSynthesisVoice) -> Int {
+            let q = v.quality == .premium ? 200 : v.quality == .enhanced ? 100 : 0
+            return q + (v.language == region ? 10 : 0)
+        }
+        return candidates.max { score($0) < score($1) } ?? AVSpeechSynthesisVoice(language: region)
+    }
+
+    /// True when only the basic, robotic-sounding voices are installed.
+    public static var onlyBasicVoices: Bool { (bestVoice?.quality ?? .default) == .default }
 
     public func stop() { if synth.isSpeaking { synth.stopSpeaking(at: .immediate) } }
 }
