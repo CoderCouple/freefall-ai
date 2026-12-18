@@ -2,20 +2,37 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>CFBundleIdentifier</key><string>ai.freefall.app</string>
-	<key>CFBundleName</key><string>Freefall</string>
-	<key>CFBundleDisplayName</key><string>Freefall</string>
-	<key>CFBundleIconFile</key><string>AppIcon</string>
-	<key>CFBundleExecutable</key><string>Freefall</string>
-	<key>CFBundlePackageType</key><string>APPL</string>
-	<key>CFBundleShortVersionString</key><string>0.1.0</string>
-	<key>CFBundleVersion</key><string>1</string>
-	<key>LSMinimumSystemVersion</key><string>14.0</string>
-	<key>LSUIElement</key><true/>
-	<key>NSHighResolutionCapable</key><true/>
-	<key>NSMicrophoneUsageDescription</key><string>Freefall listens only while you hold the right Option key.</string>
-	<key>NSLocalNetworkUsageDescription</key><string>Freefall talks to your paired iPhone over your local network, end-to-end encrypted.</string>
-	<key>NSBonjourServices</key><array><string>_freefall._tcp</string></array>
-	<key>NSSpeechRecognitionUsageDescription</key><string>Freefall turns what you say into text on this Mac.</string>
+	<key>CFBundleDisplayName</key>
+	<string>Octopod AI</string>
+	<key>CFBundleExecutable</key>
+	<string>Freefall</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
+	<key>CFBundleIdentifier</key>
+	<string>ai.freefall.app</string>
+	<key>CFBundleName</key>
+	<string>Octopod AI</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>0.1.0</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>14.0</string>
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_freefall._tcp</string>
+	</array>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Octopod talks to your paired iPhone over your local network, end-to-end encrypted.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Octopod listens only while you hold the right Option key.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Octopod turns what you say into text on this Mac.</string>
 </dict>
 </plist>
