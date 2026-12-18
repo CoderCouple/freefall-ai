@@ -1,4 +1,5 @@
 import Foundation
+import FFKit
 
 /// The model behind Agent mode: Claude or a model on this Mac. Same loop either way.
 public protocol AgentBrain: AnyObject, Sendable {

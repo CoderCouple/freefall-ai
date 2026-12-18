@@ -1,4 +1,5 @@
 import Foundation
+import FFKit
 
 /// A vision model on this Mac through Ollama (default qwen3-vl:8b). Nothing leaves the Mac,
 /// it costs nothing, and once loaded the first point arrives in ~1–2 s on Apple silicon.

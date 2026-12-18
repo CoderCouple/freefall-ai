@@ -1,4 +1,5 @@
 import Foundation
+import FFKit
 
 /// Agent mode on a model on this Mac (Ollama, e.g. qwen3-vl:8b): same tools, same one-action
 /// loop as Claude. Ollama's tool messages can't carry images, so each new screenshot follows

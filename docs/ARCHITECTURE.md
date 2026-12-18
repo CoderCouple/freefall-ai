@@ -206,9 +206,10 @@ Indicators: the notch island always shows when the mic is on, when a screenshot 
 | Area | State |
 |---|---|
 | Guide | Built: the octopus agent is the hand; ring / arrow / spotlight marks chosen per step, numbered step markers, click to advance |
-| Live | Built: push-to-talk, and a continuing conversation (⌃⌥V) that listens again after each answer, with 8-exchange memory; voice barge-in (talking over it) still needs echo cancellation |
-| Agent (§9) | Built: typed `AgentAction`, mandatory `Policy` (§6) with async approvals on screen, island and phone (timeout = deny), one action per turn, before/after probe, user-override stop, append-only Claude tool loop. Code lives in `FreefallCore/Agent` and `Freefall/Agent` until the target split. |
-| Not yet | Separate `FF*` targets (step 1 below), undo journal, approval scopes beyond "once", pixel fingerprint in the probe, local model for Agent |
+| Live | Built: push-to-talk, and a continuing conversation (⌃⌥V) with 8-exchange memory; talking over Freefall interrupts it (its own echo is recognised and ignored) |
+| Agent (§9) | Built: typed `AgentAction`, mandatory `Policy` (§6) with approvals once / this task / always (revocable in Settings) on screen, island and phone (timeout = deny), one action per turn, before/after probe, undo journal (each app's own Undo), user-override stop. Runs on Claude or the on-device model (`AgentBrain`). "Do it for me" requests are routed to it automatically (`Intent`). |
+| Modules (§3) | Split: `FFKit` (types, prompts, actions, policy, intent, settings; no AppKit), `FFPerception`, `FFModels`, `FFVoice`, `FFBridge`, with `FreefallCore` as the umbrella. `AgentRunner`/`Executor` stay in the app target. |
+| Not yet | `FFPlatform` protocols with fakes for replay tests, pixel fingerprint in the probe, true acoustic echo cancellation |
 | Voice | Kokoro on device → ElevenLabs → system voice |
 | Models | Claude (default) or Ollama on device for Guide/Live |
 | Phone | FFBridge merged; Mac bridge, pairing and approvals wired |

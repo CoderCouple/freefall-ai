@@ -9,20 +9,23 @@ let package = Package(
         .library(name: "FFBridge", targets: ["FFBridge"]),
     ],
     targets: [
-        // Everything that isn't UI: screen context, the model, voice, hotkey. Kept separate so the
-        // phone bridge and background agents (later versions) can reuse it without the overlay.
+        // Shared types, prompts, the agent's actions and safety policy, settings. No AppKit, no
+        // screen access: the policy can't reach the screen even by accident.
+        .target(name: "FFKit", path: "Sources/FFKit", linkerSettings: [.linkedFramework("Security")]),
+        // Screen capture, the accessibility reader, global hotkeys.
         .target(
-            name: "FreefallCore",
-            path: "Sources/FreefallCore",
-            linkerSettings: [
-                .linkedFramework("AppKit"),
-                .linkedFramework("ApplicationServices"),
-                .linkedFramework("AVFoundation"),
-                .linkedFramework("ScreenCaptureKit"),
-                .linkedFramework("Speech"),
-                .linkedFramework("Security"),
-            ]
+            name: "FFPerception", dependencies: ["FFKit"], path: "Sources/FFPerception",
+            linkerSettings: [.linkedFramework("AppKit"), .linkedFramework("ApplicationServices"), .linkedFramework("ScreenCaptureKit")]
         ),
+        // Claude and on-device models, for answers and for Agent mode.
+        .target(name: "FFModels", dependencies: ["FFKit"], path: "Sources/FFModels"),
+        // Listening and speaking: Apple Speech, Kokoro, ElevenLabs, the system voice.
+        .target(
+            name: "FFVoice", dependencies: ["FFKit"], path: "Sources/FFVoice",
+            linkerSettings: [.linkedFramework("AVFoundation"), .linkedFramework("Speech")]
+        ),
+        // The umbrella the app imports.
+        .target(name: "FreefallCore", dependencies: ["FFKit", "FFPerception", "FFModels", "FFVoice"], path: "Sources/FreefallCore"),
         .executableTarget(
             name: "Freefall",
             dependencies: ["FreefallCore", "FFBridge"],
