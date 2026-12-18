@@ -29,6 +29,10 @@ final class LiveSession {
     private var handsFree = false
     /// Live mode: a continuing conversation. After each answer finishes speaking, it listens again.
     private(set) var live = false
+    /// While Freefall talks in Live mode, the recognizer keeps listening for the user cutting in.
+    private var bargeWatch = false
+    /// What Freefall has said this turn, so its own echo in the microphone isn't mistaken for the user.
+    private var spokenThisTurn = ""
     private var lastSound = Date()
     private var heardSomething = false
 
@@ -52,7 +56,16 @@ final class LiveSession {
                 self.released(10)
             }
         } }
-        listener.onPartial = { [weak self] t in Task { @MainActor in self?.companion.setCaption(t); self?.activity.set(.listening, t) } }
+        listener.onPartial = { [weak self] t in Task { @MainActor in
+            guard let self else { return }
+            if self.bargeWatch {
+                // Only new words count: anything Freefall itself is saying is its own echo.
+                guard Self.isUserSpeech(t, over: self.spokenThisTurn) else { return }
+                self.bargeIn()
+                return
+            }
+            self.companion.setCaption(t); self.activity.set(.listening, t)
+        } }
         // When a walkthrough finishes, the island goes back to idle.
         companion.onWalkthroughEnd = { [weak self] in
             self?.activity.settle(after: 0.5)
@@ -115,13 +128,57 @@ final class LiveSession {
             for _ in 0..<1800 {
                 guard let self, self.live else { return }
                 let speaking = self.chain?.voice.isSpeaking ?? self.speaker.isSpeaking
+                // While it talks, listen for the user cutting in.
+                if speaking, !self.bargeWatch, !self.listening { self.startBargeWatch() }
+                if self.listening { return }                       // the user barged in; already listening
                 if !speaking, self.companion.mood != .pointing { break }
                 try? await Task.sleep(nanoseconds: 100_000_000)
             }
+            guard let self, self.live else { return }
+            if self.bargeWatch { self.bargeWatch = false; self.listener.cancel() }
             try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-            guard let self, self.live, !self.listening else { return }
+            guard self.live, !self.listening else { return }
             self.listenHandsFree()
         }
+    }
+
+    private func startBargeWatch() {
+        do { try listener.start(); bargeWatch = true } catch { bargeWatch = false }
+    }
+
+    /// The user started talking over Freefall: stop speaking and listen to them, keeping what
+    /// the recognizer has already heard.
+    private func bargeIn() {
+        bargeWatch = false
+        chain?.voice.stop()
+        speaker.stop()
+        listening = true
+        handsFree = true
+        heardSomething = true
+        lastSound = Date()
+        companion.setMood(.listening, caption: "Listening…")
+        activity.set(.listening, "")
+    }
+
+    /// True when a partial transcript contains at least two words Freefall didn't just say,
+    /// and most of its latest words are new: that's the user, not the speaker's echo.
+    nonisolated static func isUserSpeech(_ heard: String, over spoken: String) -> Bool {
+        func words(_ s: String) -> [String] {
+            s.lowercased().components(separatedBy: CharacterSet.letters.union(.decimalDigits).inverted).filter { $0.count > 1 }
+        }
+        let said = Set(words(spoken))
+        let recent = Array(words(heard).suffix(6))
+        let new = recent.filter { !said.contains($0) }
+        return new.count >= 2 && Double(new.count) / Double(max(1, recent.count)) >= 0.5
+    }
+
+    /// Removes Freefall's own echo from the start of what the user said after barging in.
+    nonisolated static func stripEcho(_ heard: String, spoken: String) -> String {
+        let said = Set(spoken.lowercased().components(separatedBy: CharacterSet.letters.union(.decimalDigits).inverted))
+        var parts = heard.split(separator: " ").map(String.init)
+        while let first = parts.first,
+              said.contains(first.lowercased().trimmingCharacters(in: .punctuationCharacters)) { parts.removeFirst() }
+        return parts.joined(separator: " ")
     }
 
     nonisolated static func isGoodbye(_ s: String) -> Bool {
@@ -207,8 +264,9 @@ final class LiveSession {
         }
         work = Task { [weak self] in
             guard let self else { return }
-            let text = await self.listener.finish()
+            var text = await self.listener.finish()
             if Task.isCancelled { return }
+            if self.live, !self.spokenThisTurn.isEmpty { text = Self.stripEcho(text, spoken: self.spokenThisTurn) }
             if text.isEmpty, self.live, self.listener.lastProblem == nil {
                 self.endLive(saying: nil)            // nobody spoke: the conversation is over
                 return
@@ -247,6 +305,7 @@ final class LiveSession {
     // MARK: - Asking
 
     func ask(_ question: String) {
+        spokenThisTurn = ""
         work?.cancel()
         if live, Self.isGoodbye(question) { endLive(saying: "Okay. Talk soon."); return }
         if let command = QuickCommand.match(question), run(command) { continueLive(); return }
@@ -282,6 +341,7 @@ final class LiveSession {
                             if answer == nil, !self.spokeThisTurn { Log.timing("first sentence", since: t0) }
                             self.spokeThisTurn = true
                             self.voice.enqueue(s)
+                            self.spokenThisTurn += " " + s
                             if !pointed { self.activity.set(.answering, s) }
                         }
                     case .done(let a):

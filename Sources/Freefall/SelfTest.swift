@@ -142,6 +142,13 @@ enum SelfTest {
             check("guide: \(q)", Intent.classify(q) == .guide)
         }
 
+        print("\n== Barge-in ==")
+        let said = "Currency is under Format, then Number. Pick Currency from the list."
+        check("barge: own echo is ignored", !LiveSession.isUserSpeech("currency is under format then number", over: said))
+        check("barge: user cutting in is caught", LiveSession.isUserSpeech("currency is under wait no I meant the date", over: said))
+        check("barge: one stray word isn't enough", !LiveSession.isUserSpeech("format then number okay", over: said))
+        check("barge: echo stripped from the start", LiveSession.stripEcho("currency is under wait no I meant the date", spoken: said) == "wait no I meant the date")
+
         print("\n== Brand ==")
         check("chevron tip is centred at the bottom", Brand.chevron(width: 20, thickness: 5).boundingBox == CGRect(x: 0, y: 0, width: 20, height: 15))
 
