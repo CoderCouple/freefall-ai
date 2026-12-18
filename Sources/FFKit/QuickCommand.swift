@@ -9,12 +9,9 @@ public enum QuickCommand: Equatable, Sendable {
     public static func match(_ raw: String) -> QuickCommand? {
         // Speech adds punctuation and capitals: "Open Safari."
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ".!?,")))
-        var lower = trimmed.lowercased()
-        var s = trimmed
-        // "Can you open Chrome?" is a request, not a question.
-        for polite in ["hey octopod ", "octopod ", "can you ", "could you ", "would you ", "will you ", "please ", "go ahead and "] where lower.hasPrefix(polite) {
-            s = String(s.dropFirst(polite.count)); lower = s.lowercased()
-        }
+        // "Hey, can you open Chrome?" is a request, not a question.
+        let s = String(Intent.stripLead(trimmed))
+        let lower = s.lowercased()
         var rest: Substring?
         for verb in ["please open ", "open up ", "open ", "launch ", "start ", "switch to ", "go to ", "visit ", "navigate to "] where lower.hasPrefix(verb) {
             rest = s.dropFirst(verb.count)
