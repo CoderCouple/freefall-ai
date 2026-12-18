@@ -206,7 +206,7 @@ Indicators: the notch island always shows when the mic is on, when a screenshot 
 | Area | State |
 |---|---|
 | Guide | Built: the octopus agent is the hand; ring / arrow / spotlight marks chosen per step, numbered step markers, click to advance |
-| Live | Push-to-talk and hands-free single turns; continuous conversation in progress |
+| Live | Built: push-to-talk, and a continuing conversation (⌃⌥V) that listens again after each answer, with 8-exchange memory; voice barge-in (talking over it) still needs echo cancellation |
 | Agent (§9) | Built: typed `AgentAction`, mandatory `Policy` (§6) with async approvals on screen, island and phone (timeout = deny), one action per turn, before/after probe, user-override stop, append-only Claude tool loop. Code lives in `FreefallCore/Agent` and `Freefall/Agent` until the target split. |
 | Not yet | Separate `FF*` targets (step 1 below), undo journal, approval scopes beyond "once", pixel fingerprint in the probe, local model for Agent |
 | Voice | Kokoro on device → ElevenLabs → system voice |
