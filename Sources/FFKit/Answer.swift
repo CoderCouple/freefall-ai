@@ -91,7 +91,9 @@ public enum Prompt {
 
     public static func userText(_ question: String, screen: ScreenContext, recent: [Exchange]) -> String {
         var parts: [String] = []
-        if !recent.isEmpty {
+        if let history = Conversation.shared.promptText() {
+            parts.append(history)
+        } else if !recent.isEmpty {
             parts.append("Earlier in this conversation:\n" + recent.map { "User: \($0.question)\nFreefall: \($0.answer)" }.joined(separator: "\n"))
         }
         let mouse = screen.screenToImage(screen.mouse)

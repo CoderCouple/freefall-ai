@@ -40,7 +40,6 @@ final class LiveSession {
     /// Screen read started the moment the key goes down, so it is ready when the question is.
     private var prefetch: (task: Task<ScreenContext, Error>, at: Date)?
     private var listening = false
-    private var recent: [Exchange] = []
     private var spokeThisTurn = false
     private var stepCount = 0
 
@@ -308,6 +307,7 @@ final class LiveSession {
         spokenThisTurn = ""
         work?.cancel()
         if live, Self.isGoodbye(question) { endLive(saying: "Okay. Talk soon."); return }
+        lastCommand = question
         if let command = QuickCommand.match(question), run(command) { continueLive(); return }
         // "Open Notes and write a shopping list" is a job, not a question: hand it to the agent.
         if Intent.classify(question) == .agent, settings.apiKey != nil || settings.answerSource == .local {
@@ -326,7 +326,7 @@ final class LiveSession {
                 t0 = Date()
                 var pointed = false
                 var answer: Answer?
-                for try await event in model.stream(question, screen: screen, recent: self.recent) {
+                for try await event in model.stream(question, screen: screen, recent: []) {
                     if Task.isCancelled { return }
                     switch event {
                     case .pointer(let p):
@@ -353,7 +353,9 @@ final class LiveSession {
                 guard let answer, !Task.isCancelled else { return }
                 Log.timing("answer complete", since: t0)
                 // A live conversation remembers more of what was said.
-                self.recent = Array((self.recent + [Exchange(question: question, answer: answer.speech)]).suffix(self.live ? 8 : 4))
+                // One shared conversation across Guide, Live and Agent.
+                Conversation.shared.add(self.live ? .live : .guide, request: question, outcome:
+                    answer.pointers.isEmpty ? answer.speech : answer.speech + " (pointed at: " + answer.pointers.map(\.label).joined(separator: "; ") + ")")
                 PhoneBridge.shared.send(.answer(speech: answer.speech))
                 if !pointed {
                     self.companion.setMood(.idle, caption: answer.speech)
@@ -375,6 +377,8 @@ final class LiveSession {
 
     /// Opens an app or a website locally. Returns false when the app can't be found,
     /// so the question falls through to the model.
+    private var lastCommand = ""
+
     private func run(_ command: QuickCommand) -> Bool {
         prefetch?.task.cancel(); prefetch = nil
         switch command {
@@ -391,6 +395,7 @@ final class LiveSession {
     }
 
     private func done(_ message: String) {
+        Conversation.shared.add(.command, request: lastCommand, outcome: message)
         companion.setMood(.idle, caption: message)
         activity.set(.answering, message)
         activity.settle(after: 1.5)

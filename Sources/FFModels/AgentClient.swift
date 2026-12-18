@@ -83,7 +83,7 @@ public final class AgentClient: AgentBrain, @unchecked Sendable {
     public func start(task: String, screen: ScreenContext) {
         messages = [["role": "user", "content": [
             imageBlock(screen),
-            ["type": "text", "text": "Task: \(task)\n\n" + Self.observation(screen)],
+            ["type": "text", "text": (Conversation.shared.promptText().map { $0 + "\n\n" } ?? "") + "Task: \(task)\n\n" + Self.observation(screen)],
         ]]]
     }
 

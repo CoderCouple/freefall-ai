@@ -125,6 +125,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(item("Ask Freefall…  \(CommandBar.shared.shortcutLabel)", #selector(typeQuestion)))
         menu.addItem(item(session.live ? "End Live Conversation  ⌃⌥V" : "Start Live Conversation  ⌃⌥V", #selector(toggleLive)))
         menu.addItem(item("Run Agent…  ⌃⌥A", #selector(typeQuestion)))
+        let n = Conversation.shared.recent().count
+        menu.addItem(item(n == 0 ? "New Conversation" : "New Conversation (forget \(n) turn\(n == 1 ? "" : "s"))", #selector(newConversation)))
         menu.addItem(.separator())
         for missing in Permissions.missing() {
             menu.addItem(item("⚠︎ Allow \(missing.name)…", #selector(openGuide)))
@@ -152,6 +154,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func pairPhone() { PairWindow.show() }
     @objc private func toggleOrb() { AgentOrb.shared.enabled.toggle() }
     @objc private func toggleLive() { session.toggleLive() }
+    @objc private func newConversation() { Conversation.shared.clear() }
     @objc private func openPermission(_ sender: NSMenuItem) {
         if let url = sender.representedObject as? URL { NSWorkspace.shared.open(url) }
     }

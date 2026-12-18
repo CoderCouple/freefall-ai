@@ -248,6 +248,14 @@ final class AgentRunner: ObservableObject {
 
     private func finish(_ text: String, asking: Bool = false, failed: Bool = false) {
         result = text
+        // Remember what was done, in which apps, so the next request can refer to it.
+        let did = steps.filter { $0.status == .done }.map(\.note)
+        let apps = Array(Set(journal.map(\.app).filter { !$0.isEmpty })).sorted()
+        var outcome = ""
+        if !did.isEmpty { outcome += "Steps: " + did.joined(separator: "; ") + ". " }
+        if !apps.isEmpty { outcome += "In: " + apps.joined(separator: ", ") + ". " }
+        outcome += "Result: " + text
+        Conversation.shared.add(.agent, request: task, outcome: outcome)
         running = false
         work = nil
         AgentOrb.shared.endGuide()

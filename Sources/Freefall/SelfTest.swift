@@ -149,6 +149,17 @@ enum SelfTest {
         check("barge: one stray word isn't enough", !LiveSession.isUserSpeech("format then number okay", over: said))
         check("barge: echo stripped from the start", LiveSession.stripEcho("currency is under wait no I meant the date", spoken: said) == "wait no I meant the date")
 
+        print("\n== Conversation ==")
+        let convo = Conversation()
+        let t0 = Date()
+        convo.add(.agent, request: "open TextEdit and write a haiku", outcome: "Steps: Opened TextEdit; Typed the haiku. In: TextEdit. Result: Done.", now: t0)
+        convo.add(.guide, request: "what did you just do?", outcome: "I wrote a haiku in TextEdit.", now: t0.addingTimeInterval(30))
+        check("convo: keeps turns across modes", convo.recent(now: t0.addingTimeInterval(60)).count == 2)
+        check("convo: agent turn says what it did", convo.promptText(now: t0.addingTimeInterval(60))?.contains("You did: Steps: Opened TextEdit") == true)
+        check("convo: forgets after 20 idle minutes", convo.recent(now: t0.addingTimeInterval(30 + 21 * 60)).isEmpty)
+        for i in 0..<15 { convo.add(.guide, request: "q\(i)", outcome: "a", now: t0) }
+        check("convo: keeps only the last 10", convo.recent(now: t0).count == 10)
+
         print("\n== Brand ==")
         check("chevron tip is centred at the bottom", Brand.chevron(width: 20, thickness: 5).boundingBox == CGRect(x: 0, y: 0, width: 20, height: 15))
 
