@@ -86,8 +86,19 @@ public enum AgentAction: Equatable, Sendable {
             return .openApp(a)
         case "open_url":
             guard var s = input["url"] as? String, !s.isEmpty else { return nil }
+            if s.hasPrefix("/") { s = URL(fileURLWithPath: s).absoluteString }
             if !s.contains("://") { s = "https://" + s }
-            guard let u = URL(string: s), ["http", "https"].contains(u.scheme?.lowercased() ?? "") else { return nil }
+            guard let u = URL(string: s), ["http", "https", "file"].contains(u.scheme?.lowercased() ?? "") else { return nil }
+            // Files open in their own app; never run programs or scripts this way.
+            if u.isFileURL {
+                // Only documents in the user's own folders: no system files, hidden folders, Library, or programs.
+                let parts = u.standardizedFileURL.pathComponents
+                let home = FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL.pathComponents
+                guard parts.count > home.count, Array(parts.prefix(home.count)) == home,
+                      !parts.dropFirst(home.count).contains(where: { $0.hasPrefix(".") || $0 == "Library" }),
+                      !["app", "command", "sh", "tool", "pkg", "scpt", "workflow", "terminal", "zsh", "py"].contains(u.pathExtension.lowercased())
+                else { return nil }
+            }
             return .openURL(u)
         case "menu":
             let path = (input["path"] as? String ?? "").components(separatedBy: CharacterSet(charactersIn: ">›/"))

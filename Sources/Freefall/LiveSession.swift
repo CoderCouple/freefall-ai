@@ -341,6 +341,8 @@ final class LiveSession {
         lastCommand = question
         if let m = MemoryCommand.match(question) { handleMemory(m, question); continueLive(); return }
         if let command = QuickCommand.match(question), run(command) { continueLive(); return }
+        // "Find the PDF about my lease": search files by what's in them.
+        if let q = FileQuery.detect(question) { findFiles(q); continueLive(); return }
         // "Open Notes and write a shopping list" is a job, not a question: hand it to the agent.
         if Intent.classify(question) == .agent, settings.apiKey != nil || settings.answerSource == .local {
             companion.clear()
@@ -466,6 +468,24 @@ final class LiveSession {
             let r = SystemControl.volume(v)
             done(r.hasPrefix("error") ? String(r.dropFirst(7)) : r.prefix(1).uppercased() + r.dropFirst())
             return true
+        }
+    }
+
+    private func findFiles(_ q: String) {
+        companion.setMood(.thinking, caption: "Searching your files…")
+        activity.set(.thinking, "Searching files for “\(q)”")
+        Task { [weak self] in
+            let hits = await Task.detached(priority: .userInitiated) { FileIndex.shared.search(q, limit: 30) }.value
+            guard let self else { return }
+            FileSearchWindow.show(query: q)
+            let msg: String
+            if let top = hits.first {
+                msg = "Found \(top.name)\(top.loc.isEmpty ? "" : ", \(top.loc)")" + (hits.count > 1 ? ", and \(hits.count - 1) more." : ".")
+            } else {
+                msg = FileIndex.shared.status.indexing ? "Still indexing your files. Nothing yet for that." : "I couldn't find a file like that."
+            }
+            self.done(msg)
+            if self.settings.speakReplies { self.voice.enqueue(msg) }
         }
     }
 

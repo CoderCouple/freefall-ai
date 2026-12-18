@@ -161,6 +161,11 @@ final class AgentRunner: ObservableObject {
                     let hits = TranscriptStore.shared.search(query, limit: 5)
                     client.report(toolUseID: id, result: TranscriptStore.promptText(hits) ?? "No past conversations match “\(query)”.", isError: false, screen: nil)
                     continue
+                case .searchFiles(let id, let query):
+                    Activity.shared.set(.thinking, "Searching files for “\(query)”…")
+                    let hits = await Task.detached { FileIndex.shared.search(query, limit: 8) }.value
+                    client.report(toolUseID: id, result: FileIndex.promptText(hits), isError: false, screen: nil)
+                    continue
                 case .invalid(let id, let reason):
                     client.report(toolUseID: id, result: "error: \(reason)", isError: true, screen: screen)
                     continue

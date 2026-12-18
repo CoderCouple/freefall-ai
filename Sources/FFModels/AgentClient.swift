@@ -21,6 +21,8 @@ public final class AgentClient: AgentBrain, @unchecked Sendable {
         case invalid(id: String, reason: String)
         /// Look something up in the user's past conversations.
         case searchHistory(id: String, query: String)
+        /// Find files on this Mac by what's in them.
+        case searchFiles(id: String, query: String)
     }
 
     let apiKey: String
@@ -84,6 +86,9 @@ public final class AgentClient: AgentBrain, @unchecked Sendable {
          "input_schema": ["type": "object", "properties": ["summary": ["type": "string"]], "required": ["summary"]]],
         ["name": "search_history",
          "description": "Search the user's past conversations with Octopod by keywords, when the task refers to something done or said before.",
+         "input_schema": ["type": "object", "properties": ["query": ["type": "string"]], "required": ["query"]]],
+        ["name": "search_files",
+         "description": "Find files on this Mac by what's in them (PDF pages, documents, code, text in screenshots). Returns paths and matching passages; open one with open_url using a file:// URL.",
          "input_schema": ["type": "object", "properties": ["query": ["type": "string"]], "required": ["query"]]],
         ["name": "ask_user",
          "description": "Ask the user one question and stop.",
@@ -178,6 +183,7 @@ public final class AgentClient: AgentBrain, @unchecked Sendable {
         case "done": return .done(id: id, summary: (input["summary"] as? String) ?? "Done.")
         case "ask_user": return .askUser(id: id, question: (input["question"] as? String) ?? "Can you tell me more?")
         case "search_history": return .searchHistory(id: id, query: (input["query"] as? String) ?? "")
+        case "search_files": return .searchFiles(id: id, query: (input["query"] as? String) ?? "")
         default: return .invalid(id: id, reason: "Unknown tool \(name).")
         }
     }

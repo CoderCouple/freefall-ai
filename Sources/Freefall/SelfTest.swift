@@ -111,6 +111,11 @@ enum SelfTest {
             check("recipes: unrelated task doesn't", r.match("book a flight to Tokyo") == nil)
             try? FileManager.default.removeItem(at: tmp)
         }
+        check("files: 'find the PDF about my lease'", FileQuery.detect("Find the PDF about my lease") == "pdf lease")
+        check("files: 'Octo, dig up that screenshot with the error'", FileQuery.detect("dig up that screenshot with the error") == "screenshot error")
+        check("files: 'search my files for INV-20931'", FileQuery.detect("search my files for INV-20931") == "inv-20931")
+        check("files: 'find flights to Tokyo' is not a file search", FileQuery.detect("find flights to Tokyo") == nil)
+        check("files: 'open Chrome' is not a file search", FileQuery.detect("open Chrome") == nil)
         check("questions go to the model", QuickCommand.match("where is the share button?") == nil)
         check("long requests go to the model", QuickCommand.match("open the settings for notifications and sounds") == nil)
         check("finds Safari on disk", AppFinder.find("safari")?.lastPathComponent == "Safari.app")
@@ -153,7 +158,10 @@ enum SelfTest {
         check("parse key normalises", AgentAction.parse(["action": "key", "keys": "Cmd + T"]) == .key("cmd+t"))
         check("reject unknown action", AgentAction.parse(["action": "format_disk"]) == nil)
         check("reject click with no target", AgentAction.parse(["action": "click"]) == nil)
-        check("reject file:// URLs", AgentAction.parse(["action": "open_url", "url": "file:///etc/passwd"]) == nil)
+        check("reject system file:// URLs", AgentAction.parse(["action": "open_url", "url": "file:///etc/passwd"]) == nil)
+        check("reject hidden-folder files", AgentAction.parse(["action": "open_url", "url": NSHomeDirectory() + "/.ssh/config"]) == nil)
+        check("reject scripts as files", AgentAction.parse(["action": "open_url", "url": NSHomeDirectory() + "/Desktop/run.command"]) == nil)
+        check("allow a document in Documents", AgentAction.parse(["action": "open_url", "url": NSHomeDirectory() + "/Documents/lease.pdf"]) != nil)
         check("open_url adds https", AgentAction.parse(["action": "open_url", "url": "github.com"]) == .openURL(URL(string: "https://github.com")!))
         check("wait is capped at 5 s", AgentAction.parse(["action": "wait", "seconds": 60]) == .wait(seconds: 5))
 
@@ -267,6 +275,7 @@ enum SelfTest {
                     case .askUser(_, let q): print("turn \(turn) [\(ms) ms]: asks — \(q)")
                     case .text(let t): print("turn \(turn) [\(ms) ms]: text — \(t)")
                     case .searchHistory(_, let q): print("turn \(turn) [\(ms) ms]: searches history — \(q)")
+                    case .searchFiles(_, let q): print("turn \(turn) [\(ms) ms]: searches files — \(q)")
                     case .invalid(_, let r): print("turn \(turn) [\(ms) ms]: invalid — \(r)"); code = 1
                     }
                     if case .act = step { continue } else { break }

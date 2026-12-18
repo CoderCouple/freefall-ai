@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let island = Island()
     private var agentHotkey: GlobalHotkey?
     private var liveHotkey: GlobalHotkey?
+    private var filesHotkey: GlobalHotkey?
     private var session: LiveSession!
 
     func applicationDidFinishLaunching(_ note: Notification) {
@@ -54,6 +55,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         AgentRunner.shared.speak = { [weak self] text in self?.session.say(text) }
         // ⌃⌥A opens the command bar ready for an agent task (Enter still guides; ⌘3 runs the agent).
         agentHotkey = GlobalHotkey.register(keyCode: kVK_ANSI_A, modifiers: controlKey | optionKey, id: 2) { CommandBar.shared.show() }
+        // ⌃⌥F: search files by what's in them. The index builds quietly in the background.
+        filesHotkey = GlobalHotkey.register(keyCode: kVK_ANSI_F, modifiers: controlKey | optionKey, id: 4) { FileSearchWindow.show() }
+        FileIndex.shared.start()
         CommandBar.shared.onOpen = { [weak self] in self?.session.startLooking() }
         if CommandBar.shared.installHotkey() == nil {
             Log.voiceError("Neither ⌥Space nor ⌃Space is free; open the command bar from the menu or tap right ⌥")
@@ -148,6 +152,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         wakeItem.state = Settings.shared.wakeWord ? .on : .off
         if Settings.shared.wakeWord, let problem = session.wake.problem { wakeItem.toolTip = problem; wakeItem.title = "Listen for “Octo” (unavailable)" }
         menu.addItem(wakeItem)
+        menu.addItem(item("Search Files…  ⌃⌥F", #selector(openFiles)))
         menu.addItem(item("Search History…", #selector(openHistory)))
         menu.addItem(item("Setup Guide…", #selector(openGuide)))
         menu.addItem(item("Settings…", #selector(openSettings), key: ","))
@@ -169,6 +174,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func toggleOrb() { AgentOrb.shared.enabled.toggle() }
     @objc private func toggleLive() { session.toggleLive() }
     @objc private func toggleWake() { Settings.shared.wakeWord.toggle() }
+    @objc private func openFiles() { FileSearchWindow.show() }
     @objc private func newConversation() { Conversation.shared.clear() }
     @objc private func openHistory() { HistoryWindow.show() }
     @objc private func openPermission(_ sender: NSMenuItem) {
