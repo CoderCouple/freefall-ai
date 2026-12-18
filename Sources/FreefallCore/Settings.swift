@@ -20,6 +20,7 @@ public final class Settings: ObservableObject {
         speakReplies = defaults.object(forKey: "speakReplies") as? Bool ?? true
         voiceIdentifier = defaults.string(forKey: "voiceIdentifier") ?? ""
         elevenLabsVoiceID = defaults.string(forKey: "elevenLabsVoiceID") ?? ""
+        kokoroVoice = defaults.string(forKey: "kokoroVoice") ?? "bm_daniel"
     }
 
     /// ElevenLabs key for the natural cloud voice; nil means use the Mac's own voice.
@@ -28,6 +29,8 @@ public final class Settings: ObservableObject {
         set { store("elevenlabs-api-key", newValue) }
     }
     @Published public var elevenLabsVoiceID: String { didSet { defaults.set(elevenLabsVoiceID, forKey: "elevenLabsVoiceID") } }
+    /// Kokoro voice name, e.g. bm_daniel (British male) or am_michael (American male).
+    @Published public var kokoroVoice: String { didSet { defaults.set(kokoroVoice, forKey: "kokoroVoice") } }
 
     /// The Anthropic key: Keychain first, then the environment (handy for `swift run`).
     public var apiKey: String? {

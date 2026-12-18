@@ -86,6 +86,15 @@ enum SelfTest {
         check("finds Safari on disk", AppFinder.find("safari")?.lastPathComponent == "Safari.app")
         check("finds System Settings by prefix", AppFinder.find("system settings")?.lastPathComponent == "System Settings.app")
 
+        print("\n== Voice ==")
+        // A minimal WAV: RIFF header, a fmt chunk, a LIST chunk to skip, then 4 bytes of samples.
+        var wav = Data("RIFF".utf8) + Data([0, 0, 0, 0]) + Data("WAVE".utf8)
+        wav += Data("fmt ".utf8) + Data([16, 0, 0, 0]) + Data(repeating: 0, count: 16)
+        wav += Data("LIST".utf8) + Data([3, 0, 0, 0]) + Data([1, 2, 3, 0])   // odd size + pad byte
+        wav += Data("data".utf8) + Data([4, 0, 0, 0]) + Data([0x10, 0x20, 0x30, 0x40])
+        check("WAV: finds the data chunk past others", KokoroVoice.pcm(fromWAV: wav) == Data([0x10, 0x20, 0x30, 0x40]))
+        check("WAV: rejects non-WAV", KokoroVoice.pcm(fromWAV: Data("{\"error\":1}".utf8)) == nil)
+
         print("\n== Brand ==")
         check("chevron tip is centred at the bottom", Brand.chevron(width: 20, thickness: 5).boundingBox == CGRect(x: 0, y: 0, width: 20, height: 15))
 

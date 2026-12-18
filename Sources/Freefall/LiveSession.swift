@@ -8,15 +8,18 @@ final class LiveSession {
     private let companion: Companion
     private let listener = Listener()
     private let speaker = Speaker()
-    private var cloud: (key: String, voiceID: String, voice: ElevenLabsVoice)?
+    private var chain: (key: String?, voice: VoiceChain)?
 
-    /// ElevenLabs when a key is set, otherwise the Mac's own voice.
-    private var cloudVoice: ElevenLabsVoice? {
-        guard let key = settings.elevenLabsKey else { cloud = nil; return nil }
-        if let c = cloud, c.key == key, c.voiceID == settings.elevenLabsVoiceID { return c.voice }
-        cloud?.voice.stop()
-        let v = ElevenLabsVoice(apiKey: key, voiceID: settings.elevenLabsVoiceID, fallback: speaker)
-        cloud = (key, settings.elevenLabsVoiceID, v)
+    /// Kokoro on this Mac first, then ElevenLabs if a key is set, then the system voice.
+    /// Rebuilt only when the ElevenLabs key changes.
+    private var voice: VoiceChain {
+        let key = settings.elevenLabsKey
+        if let c = chain, c.key == key { return c.voice }
+        chain?.voice.stop()
+        var providers: [VoiceProvider] = [KokoroVoice(voice: settings.kokoroVoice)]
+        if let key { providers.append(ElevenLabsVoice(apiKey: key, voiceID: settings.elevenLabsVoiceID)) }
+        let v = VoiceChain(providers: providers, fallback: speaker)
+        chain = (key, v)
         return v
     }
     private let hotkey = Hotkey()
@@ -56,7 +59,7 @@ final class LiveSession {
     private func startLooking() {
         prefetch?.task.cancel()
         prefetch = (Task { try await ScreenReader.capture() }, Date())
-        if settings.speakReplies { cloudVoice?.warmUp() }
+        if settings.speakReplies { voice.warmUp() }
         if let key = settings.apiKey {
             let m = ClaudeAssistant(apiKey: key, model: settings.model, effort: settings.effort)
             Task.detached(priority: .userInitiated) { await m.warmUp() }
@@ -121,7 +124,7 @@ final class LiveSession {
         work?.cancel(); work = nil
         if listening { listener.cancel(); listening = false }
         speaker.stop()
-        cloud?.voice.stop()
+        chain?.voice.stop()
         companion.clear()
         activity.set(.idle, "")
     }
@@ -158,8 +161,7 @@ final class LiveSession {
                         if self.settings.speakReplies {
                             if answer == nil, !self.spokeThisTurn { Log.timing("first sentence", since: t0) }
                             self.spokeThisTurn = true
-                            if let cloud = self.cloudVoice { cloud.enqueue(s) }
-                            else { self.speaker.enqueue(s, voice: self.settings.voiceIdentifier) }
+                            self.voice.enqueue(s)
                             if !pointed { self.activity.set(.answering, s) }
                         }
                     case .done(let a):

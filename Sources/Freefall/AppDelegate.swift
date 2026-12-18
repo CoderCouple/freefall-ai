@@ -27,6 +27,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         session = LiveSession(companion: companion)
         session.start()
 
+        // Local neural voice: start the Kokoro server (if installed) and load the model now,
+        // so the first reply doesn't wait for it.
+        Task { await KokoroServer.shared.startIfInstalled() }
+
         // The guide asks for each permission with an explanation, instead of a burst of system prompts.
         if Onboarding.isNeeded { Onboarding.show() }
     }
@@ -56,6 +60,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Opening Freefall again (Finder, Spotlight, Launchpad) while it runs shows Settings —
     /// the way back in when the menu bar icon is hidden behind the notch.
+    func applicationWillTerminate(_ notification: Notification) {
+        KokoroServer.shared.stop()
+    }
+
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if Onboarding.isNeeded { Onboarding.show() } else { SettingsWindow.show() }
         return false
