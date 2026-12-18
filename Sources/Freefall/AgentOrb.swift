@@ -24,8 +24,13 @@ final class AgentOrb: NSObject {
         @Published var speaking = false
         /// Where the octopus looks: the cursor, or the target while guiding (-1…1, y down).
         @Published var gaze: CGVector = .zero
-        /// Last time Freefall did anything; after a few idle minutes the octopus dozes off.
+        /// Last time Octopod did anything; a few seconds after that the octopus dozes off.
         var lastActive = Date()
+        /// Idle and nobody's near: eyes shut, z's rising. Hovering wakes it up.
+        @MainActor var asleep: Bool {
+            Activity.shared.state == .idle && !guiding && !hovered && !speaking
+                && Date().timeIntervalSince(lastActive) > 6
+        }
     }
 
     let model = Model()
@@ -163,7 +168,7 @@ final class AgentOrb: NSObject {
                 // target set by guide(); just fly there
             } else if Activity.shared.state == .listening || Activity.shared.state == .thinking {
                 target = nearCursor()                    // keep up with the user while it's working for them
-            } else if wanders, !reduceMotion, !model.hovered, now > restUntil, now > nextWander {
+            } else if wanders, !reduceMotion, !model.hovered, !model.asleep, now > restUntil, now > nextWander {
                 target = wanderSpot(avoiding: mouse)
                 nextWander = now.addingTimeInterval(Double.random(in: 8...18))
             }
@@ -198,7 +203,7 @@ final class AgentOrb: NSObject {
         let g = model.gaze
         let next = CGVector(dx: g.dx + (want2.dx - g.dx) * 0.25, dy: g.dy + (want2.dy - g.dy) * 0.25)
         if abs(next.dx - g.dx) + abs(next.dy - g.dy) > 0.002 { model.gaze = next }
-        if Activity.shared.state != .idle || model.guiding { model.lastActive = Date() }
+        if Activity.shared.state != .idle || model.guiding || model.hovered || model.speaking { model.lastActive = Date() }
         let speaking = isSpeaking()
         if speaking != model.speaking { model.speaking = speaking }
 
@@ -399,11 +404,26 @@ struct OrbView: View {
                     .shadow(color: .black.opacity(0.4), radius: 6, y: 3)
                 OctopusView(mood: mood(look: look, time: time), ink: .white, paper: Color(Brand.obsidian),
                             blink: blink(time: time, look: look), talk: look == .speaking ? CGFloat(abs(sin(time * 11))) : 0,
-                            time: time, gaze: model.gaze)
+                            time: time, gaze: model.asleep ? .zero : model.gaze)
                     .frame(width: size * 0.64, height: size * 0.64)
                     .offset(y: look == .speaking ? CGFloat(sin(time * 9)) * 1 : 0)
 
                 rim(look: look, accent: accent, time: time)
+
+                // Asleep: three z's drifting up and to the right, staggered, fading as they rise.
+                if model.asleep, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+                    ForEach(0..<3, id: \.self) { i in
+                        let phase = (time / 2.4 + Double(i) / 3).truncatingRemainder(dividingBy: 1)
+                        Text("z")
+                            .font(.system(size: 7 + 4 * phase, weight: .heavy, design: .rounded))
+                            .foregroundColor(.white.opacity(phase < 0.15 ? phase / 0.15 : 1 - (phase - 0.15) / 0.85))
+                            .shadow(color: .black.opacity(0.6), radius: 1.5)
+                            .offset(x: size * 0.3 + 10 * phase + 3 * sin(phase * 6), y: -size * 0.28 - 18 * phase)
+                    }
+                } else if model.asleep {
+                    Text("z z").font(.system(size: 8, weight: .heavy, design: .rounded)).foregroundColor(.white)
+                        .offset(x: size * 0.36, y: -size * 0.36)
+                }
 
                 // Badges.
                 if look == .listening {
@@ -443,14 +463,14 @@ struct OrbView: View {
         switch look {
         case .thinking: return .waiting
         case .needsYou: return .error
-        case .idle where Date().timeIntervalSince(model.lastActive) > 180: return .sleepy
+        case .idle where model.asleep: return .sleepy
         default: return .happy
         }
     }
 
     /// A quick blink every few seconds while awake.
     private func blink(time: Double, look: Look) -> CGFloat {
-        guard look != .thinking else { return 0 }
+        guard look != .thinking, !model.asleep else { return 0 }
         let cycle = time.truncatingRemainder(dividingBy: 4.3)
         return cycle < 0.14 ? CGFloat(sin(cycle / 0.14 * .pi)) : 0
     }
@@ -483,7 +503,8 @@ struct OrbView: View {
     private func scale(look: Look, time: Double) -> CGFloat {
         if model.hovered { return 1.08 }
         switch look {
-        case .idle: return 1 + 0.03 * sin(time * 1.6)
+        // Asleep: slow, deep breathing. Awake: a lighter idle bob.
+        case .idle: return model.asleep ? 1 + 0.035 * sin(time * 0.9) : 1 + 0.03 * sin(time * 1.6)
         case .listening: return 1 + 0.06 * max(0.1, activity.level)
         default: return 1
         }
