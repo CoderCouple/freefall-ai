@@ -144,6 +144,9 @@ struct SettingsView: View {
 
             group("Voice") {
                 Toggle("Speak answers aloud", isOn: $settings.speakReplies)
+                Toggle("Wake up when I say “Octo”", isOn: $settings.wakeWord)
+                Text("Say “Octo, open Chrome”, or just “Octo” and then your question. Heard on this Mac only; the microphone light stays on while it waits.")
+                    .font(.system(size: 11)).foregroundColor(Color(Brand.slate))
                 HStack {
                     Text("Voice: \(Speaker.bestVoice.map { "\($0.name)\($0.quality == .premium ? " (Premium)" : $0.quality == .enhanced ? " (Enhanced)" : "")" } ?? "System")")
                         .font(.system(size: 12)).foregroundColor(Color(Brand.frost))

@@ -124,7 +124,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // Rebuilt each time so permission status is current.
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        let hint = NSMenuItem(title: "Hold right ⌥ to talk · \(CommandBar.shared.shortcutLabel) to type", action: nil, keyEquivalent: "")
+        let hint = NSMenuItem(title: "Hold right ⌥ or say “Octo” to talk · \(CommandBar.shared.shortcutLabel) to type", action: nil, keyEquivalent: "")
         hint.isEnabled = false
         menu.addItem(hint)
         menu.addItem(item("Ask Octopod…  \(CommandBar.shared.shortcutLabel)", #selector(typeQuestion)))
@@ -144,6 +144,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let orbItem = item("Show Floating Agent", #selector(toggleOrb))
         orbItem.state = AgentOrb.shared.enabled ? .on : .off
         menu.addItem(orbItem)
+        let wakeItem = item("Listen for “Octo”", #selector(toggleWake))
+        wakeItem.state = Settings.shared.wakeWord ? .on : .off
+        if Settings.shared.wakeWord, let problem = session.wake.problem { wakeItem.toolTip = problem; wakeItem.title = "Listen for “Octo” (unavailable)" }
+        menu.addItem(wakeItem)
         menu.addItem(item("Search History…", #selector(openHistory)))
         menu.addItem(item("Setup Guide…", #selector(openGuide)))
         menu.addItem(item("Settings…", #selector(openSettings), key: ","))
@@ -164,6 +168,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func pairPhone() { PairWindow.show() }
     @objc private func toggleOrb() { AgentOrb.shared.enabled.toggle() }
     @objc private func toggleLive() { session.toggleLive() }
+    @objc private func toggleWake() { Settings.shared.wakeWord.toggle() }
     @objc private func newConversation() { Conversation.shared.clear() }
     @objc private func openHistory() { HistoryWindow.show() }
     @objc private func openPermission(_ sender: NSMenuItem) {

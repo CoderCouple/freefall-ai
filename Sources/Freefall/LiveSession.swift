@@ -7,6 +7,8 @@ import FreefallCore
 final class LiveSession {
     private let companion: Companion
     private let listener = Listener()
+    /// "Octo…": starts a request without a key.
+    let wake = WakeWord()
     private let speaker = Speaker()
     private var chain: (key: String?, voice: VoiceChain)?
 
@@ -93,6 +95,34 @@ final class LiveSession {
         hotkey.onRelease = { [weak self] held in self?.released(held) }
         hotkey.onEscape = { [weak self] in self?.interrupt() }
         hotkey.start()
+        startWakeWord()
+    }
+
+    // MARK: - Wake word
+
+    private func startWakeWord() {
+        wake.onHeard = { [weak self] after in
+            guard let self else { return }
+            self.companion.setMood(.listening, caption: after.isEmpty ? "Listening…" : after)
+            self.activity.set(.listening, after)
+        }
+        wake.onCommand = { [weak self] text in
+            guard let self else { return }
+            self.startLooking()
+            self.ask(text)
+        }
+        wake.onWake = { [weak self] in self?.listenHandsFree() }
+        // Listen for "Octo" only while nothing else is using the microphone or the speaker,
+        // so Octopod never wakes itself up by saying its own name.
+        Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let speaking = self.chain?.voice.isSpeaking ?? self.speaker.isSpeaking
+                let quiet = !self.listening && !self.live && !speaking
+                    && (self.activity.state == .idle || self.wake.isRunning)
+                self.wake.setActive(self.settings.wakeWord && quiet)
+            }
+        }
     }
 
     /// Tap of right ⌥: the command bar, same as ⌥Space.
@@ -235,6 +265,7 @@ final class LiveSession {
     // MARK: - Hotkey
 
     private func pressed() {
+        wake.setActive(false)               // one listener on the microphone at a time
         interrupt()
         if let problem = Listener.permissionProblem {
             show(ListenerError.message(problem))
