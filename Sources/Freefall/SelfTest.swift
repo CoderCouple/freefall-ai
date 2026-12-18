@@ -149,6 +149,46 @@ enum SelfTest {
         return failures == 0 ? 0 : 1
     }
 
+    /// `Freefall --local-agent-test image.png`: two agent turns on the local model, with timings.
+    static func localAgentTest(imagePath: String) -> Int32 {
+        guard let img = NSImage(contentsOfFile: imagePath), let tiff = img.tiffRepresentation,
+              let rep = NSBitmapImageRep(data: tiff),
+              let jpeg = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.75]) else { return 1 }
+        let size = CGSize(width: rep.pixelsWide, height: rep.pixelsHigh)
+        let screen = ScreenContext(displayBounds: CGRect(origin: .zero, size: size), jpeg: jpeg, imageSize: size,
+            elements: [
+                ScreenElement(id: "e1", role: "button", label: "Stop", frame: CGRect(x: size.width * 0.1, y: size.height * 0.82, width: size.width * 0.8, height: 60)),
+                ScreenElement(id: "e2", role: "textfield", label: "Ask Freefall", frame: CGRect(x: size.width * 0.1, y: size.height * 0.74, width: size.width * 0.8, height: 50)),
+                ScreenElement(id: "e3", role: "tab", label: "Approvals", frame: CGRect(x: size.width * 0.42, y: size.height * 0.92, width: 120, height: 50)),
+            ], appName: "Freefall Remote", windowTitle: "", mouse: CGPoint(x: size.width / 2, y: size.height / 2))
+        let brain = LocalAgentClient(model: Settings.shared.localModel)
+        let sem = DispatchSemaphore(value: 0)
+        var code: Int32 = 0
+        Task {
+            brain.start(task: "Open the Approvals tab", screen: screen)
+            for turn in 1...2 {
+                let t0 = Date()
+                do {
+                    let step = try await brain.next()
+                    let ms = Int(Date().timeIntervalSince(t0) * 1000)
+                    switch step {
+                    case .act(let id, let a, let note):
+                        print("turn \(turn) [\(ms) ms]: act \(a.summary) — \(note)")
+                        brain.report(toolUseID: id, result: "pressed tab “Approvals” → 2 elements appeared", isError: false, screen: screen)
+                    case .done(_, let s): print("turn \(turn) [\(ms) ms]: done — \(s)")
+                    case .askUser(_, let q): print("turn \(turn) [\(ms) ms]: asks — \(q)")
+                    case .text(let t): print("turn \(turn) [\(ms) ms]: text — \(t)")
+                    case .invalid(_, let r): print("turn \(turn) [\(ms) ms]: invalid — \(r)"); code = 1
+                    }
+                    if case .act = step { continue } else { break }
+                } catch { print("error: \(error.localizedDescription)"); code = 1; break }
+            }
+            sem.signal()
+        }
+        sem.wait()
+        return code
+    }
+
     /// `Freefall --local-test image.png`: the local model, end to end, with timings.
     static func localTest(imagePath: String) -> Int32 {
         guard let img = NSImage(contentsOfFile: imagePath), let tiff = img.tiffRepresentation,

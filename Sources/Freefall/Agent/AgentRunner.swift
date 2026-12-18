@@ -73,8 +73,14 @@ final class AgentRunner: ObservableObject {
 
     func start(_ task: String) {
         stop(reason: nil)
-        guard let key = Settings.shared.apiKey else {
-            Activity.shared.set(.error, "Agent mode needs your Anthropic key (Settings).")
+        // Same brain as Guide: the model on this Mac, or Claude.
+        let brain: AgentBrain
+        if Settings.shared.answerSource == .local {
+            brain = LocalAgentClient(model: Settings.shared.localModel)
+        } else if let key = Settings.shared.apiKey {
+            brain = AgentClient(apiKey: key, model: Settings.shared.model)
+        } else {
+            Activity.shared.set(.error, "Agent mode needs your Anthropic key, or choose “On this Mac” in Settings.")
             Activity.shared.settle(after: 5)
             return
         }
@@ -85,7 +91,7 @@ final class AgentRunner: ObservableObject {
         result = nil
         running = true
         AgentPanel.show()
-        work = Task { await run(task, client: AgentClient(apiKey: key, model: Settings.shared.model)) }
+        work = Task { await run(task, client: brain) }
     }
 
     func stop(reason: String?) {
@@ -125,7 +131,7 @@ final class AgentRunner: ObservableObject {
 
     // MARK: Loop
 
-    private func run(_ task: String, client: AgentClient) async {
+    private func run(_ task: String, client: AgentBrain) async {
         installOverrideMonitors()
         defer { removeOverrideMonitors() }
         do {

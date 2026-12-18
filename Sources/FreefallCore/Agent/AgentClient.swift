@@ -1,8 +1,15 @@
 import Foundation
 
+/// The model behind Agent mode: Claude or a model on this Mac. Same loop either way.
+public protocol AgentBrain: AnyObject, Sendable {
+    func start(task: String, screen: ScreenContext)
+    func report(toolUseID: String, result: String, isError: Bool, screen: ScreenContext?)
+    func next() async throws -> AgentClient.Step
+}
+
 /// Talks to Claude for Agent mode: one tool call per turn, history kept append-only (assistant
 /// content blocks are stored exactly as returned, thinking included, as current models require).
-public final class AgentClient: @unchecked Sendable {
+public final class AgentClient: AgentBrain, @unchecked Sendable {
     public enum Step: Sendable {
         case act(id: String, action: AgentAction, note: String)
         case done(id: String, summary: String)
@@ -75,13 +82,13 @@ public final class AgentClient: @unchecked Sendable {
     public func start(task: String, screen: ScreenContext) {
         messages = [["role": "user", "content": [
             imageBlock(screen),
-            ["type": "text", "text": "Task: \(task)\n\n" + observation(screen)],
+            ["type": "text", "text": "Task: \(task)\n\n" + Self.observation(screen)],
         ]]]
     }
 
     /// Answers the previous tool call with what happened and the new screen.
     public func report(toolUseID: String, result: String, isError: Bool = false, screen: ScreenContext?) {
-        var content: [[String: Any]] = [["type": "text", "text": result + (screen.map { "\n\n" + observation($0) } ?? "")]]
+        var content: [[String: Any]] = [["type": "text", "text": result + (screen.map { "\n\n" + Self.observation($0) } ?? "")]]
         if let screen { content.append(imageBlock(screen)) }
         messages.append(["role": "user", "content": [[
             "type": "tool_result", "tool_use_id": toolUseID, "content": content, "is_error": isError,
@@ -92,7 +99,7 @@ public final class AgentClient: @unchecked Sendable {
         ["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": s.jpeg.base64EncodedString()]]
     }
 
-    private func observation(_ s: ScreenContext) -> String {
+    static func observation(_ s: ScreenContext) -> String {
         let mouse = s.screenToImage(s.mouse)
         return """
         App in front: \(s.appName)\(s.windowTitle.isEmpty ? "" : " — window \"\(s.windowTitle)\"")
@@ -142,7 +149,11 @@ public final class AgentClient: @unchecked Sendable {
             let text = content.compactMap { $0["type"] as? String == "text" ? $0["text"] as? String : nil }.joined(separator: " ")
             return .text(text.isEmpty ? "Finished." : text)
         }
-        let input = use["input"] as? [String: Any] ?? [:]
+        return Self.step(name: name, id: id, input: use["input"] as? [String: Any] ?? [:])
+    }
+
+    /// Turns one tool call into a Step. Shared by Claude and the local model.
+    static func step(name: String, id: String, input: [String: Any]) -> Step {
         switch name {
         case "act":
             guard let action = AgentAction.parse(input) else { return .invalid(id: id, reason: "That action was malformed or not allowed. Check the fields and try again.") }

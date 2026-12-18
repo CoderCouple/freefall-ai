@@ -251,7 +251,7 @@ final class LiveSession {
         if live, Self.isGoodbye(question) { endLive(saying: "Okay. Talk soon."); return }
         if let command = QuickCommand.match(question), run(command) { continueLive(); return }
         // "Open Notes and write a shopping list" is a job, not a question: hand it to the agent.
-        if Intent.classify(question) == .agent, settings.apiKey != nil {
+        if Intent.classify(question) == .agent, settings.apiKey != nil || settings.answerSource == .local {
             companion.clear()
             AgentRunner.shared.start(question)
             return
