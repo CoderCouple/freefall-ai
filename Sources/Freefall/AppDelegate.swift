@@ -43,6 +43,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             Log.voiceError("Neither ⌥Space nor ⌃Space is free; open the command bar from the menu or tap right ⌥")
         }
 
+        // The floating agent on the desktop: click it to ask.
+        AgentOrb.shared.onClick = { CommandBar.shared.show() }
+        AgentOrb.shared.start()
+
         // Paired iPhones can ask and stop; their commands go through the same session.
         PhoneBridge.shared.onAsk = { [weak self] text in self?.session.ask(text) }
         PhoneBridge.shared.onStop = { [weak self] in self?.session.interrupt() }
@@ -101,6 +105,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(item("⚠︎ Allow \(missing.name)…", #selector(openGuide)))
         }
         menu.addItem(item(PhoneBridge.shared.connected.isEmpty ? "Pair iPhone…" : "iPhone connected · Pair another…", #selector(pairPhone)))
+        let orbItem = item("Show Floating Agent", #selector(toggleOrb))
+        orbItem.state = AgentOrb.shared.enabled ? .on : .off
+        menu.addItem(orbItem)
         menu.addItem(item("Setup Guide…", #selector(openGuide)))
         menu.addItem(item("Settings…", #selector(openSettings), key: ","))
         menu.addItem(.separator())
@@ -118,6 +125,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func openSettings() { SettingsWindow.show() }
     @objc private func openGuide() { Onboarding.show() }
     @objc private func pairPhone() { PairWindow.show() }
+    @objc private func toggleOrb() { AgentOrb.shared.enabled.toggle() }
     @objc private func openPermission(_ sender: NSMenuItem) {
         if let url = sender.representedObject as? URL { NSWorkspace.shared.open(url) }
     }
