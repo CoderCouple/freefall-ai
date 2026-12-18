@@ -53,6 +53,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Task {
             await PhoneBridge.shared.start()
             if CommandLine.arguments.contains("--pair") { PairWindow.show(copyLink: true) }
+            if CommandLine.arguments.contains("--demo-guide") {
+                try? await Task.sleep(nanoseconds: 2_500_000_000)   // let the orb appear first
+                self.session.demoGuide()
+            }
         }
 
         // The guide asks for each permission with an explanation, instead of a burst of system prompts.

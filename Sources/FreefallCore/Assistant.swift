@@ -2,12 +2,20 @@ import Foundation
 
 /// Somewhere on screen the companion cursor should fly to.
 public struct Pointer: Sendable, Equatable {
+    /// How to mark the target on screen.
+    public enum Mark: String, Sendable { case ring, arrow, spotlight }
+
     /// An element id from `ScreenContext.elements`, or nil to use `imagePoint`.
     public let element: String?
     /// Screenshot pixel coordinates, used when the target has no element (a canvas, an image).
     public let imagePoint: CGPoint?
-    /// Short caption shown next to the cursor, like "Click Share".
+    /// The instruction for this step, shown and spoken when Freefall arrives, like "Click Share".
     public let label: String
+    public var mark: Mark = .ring
+
+    public init(element: String?, imagePoint: CGPoint?, label: String, mark: Mark = .ring) {
+        self.element = element; self.imagePoint = imagePoint; self.label = label; self.mark = mark
+    }
 }
 
 public struct Answer: Sendable {
@@ -58,7 +66,11 @@ enum Prompt {
     - When the user asks where something is or how to do something, point at it: add one entry to \
     "points" per step, in order, at most five. Prefer an element id ("e12") and set x and y to -1. \
     Only when the target is not in the element list, set element to "" and give x,y in screenshot pixels.
-    - Each point's label is a two-to-five-word caption such as "Click Share" or "Then this toggle".
+    - Each point's label is the instruction for that step, three to eight words, such as "Click Share at the top right". \
+    Freefall flies to each point in turn and speaks its label when it arrives, so for several steps make "speech" a \
+    one-sentence overview plus the first step, and leave the later steps to their labels.
+    - Each point's mark is how to highlight it: "ring" for a normal button or field, "arrow" when the target is small \
+    or easy to miss, "spotlight" when the screen is busy and everything else should be dimmed.
     - If nothing needs pointing at, return an empty points list.
     - You cannot click or type for the user yet. Tell them what to do; never say you did it.
     - If you can't see what they mean, say so briefly and ask what they're looking for.
@@ -71,8 +83,9 @@ enum Prompt {
     /// model write the targets first, and the cursor can move before the sentence is done.
     static let schemaJSON = """
     {"type":"object","properties":{"points":{"type":"array","items":{"type":"object","properties":\
-    {"element":{"type":"string"},"x":{"type":"number"},"y":{"type":"number"},"label":{"type":"string"}},\
-    "required":["element","x","y","label"],"additionalProperties":false}},"speech":{"type":"string"}},\
+    {"element":{"type":"string"},"x":{"type":"number"},"y":{"type":"number"},"label":{"type":"string"},\
+    "mark":{"type":"string","enum":["ring","arrow","spotlight"]}},\
+    "required":["element","x","y","label","mark"],"additionalProperties":false}},"speech":{"type":"string"}},\
     "required":["points","speech"],"additionalProperties":false}
     """
 
@@ -104,12 +117,13 @@ enum Prompt {
     /// One point from the model, or nil if it names an element that doesn't exist or lies off the screenshot.
     static func pointer(_ p: [String: Any], screen: ScreenContext) -> Pointer? {
         let label = (p["label"] as? String) ?? ""
+        let mark = (p["mark"] as? String).flatMap(Pointer.Mark.init(rawValue:)) ?? .ring
         if let id = p["element"] as? String, !id.isEmpty {
-            return screen.element(id) != nil ? Pointer(element: id, imagePoint: nil, label: label) : nil
+            return screen.element(id) != nil ? Pointer(element: id, imagePoint: nil, label: label, mark: mark) : nil
         }
         guard let x = (p["x"] as? NSNumber)?.doubleValue, let y = (p["y"] as? NSNumber)?.doubleValue,
               x >= 0, y >= 0, x <= screen.imageSize.width, y <= screen.imageSize.height else { return nil }
-        return Pointer(element: nil, imagePoint: CGPoint(x: x, y: y), label: label)
+        return Pointer(element: nil, imagePoint: CGPoint(x: x, y: y), label: label, mark: mark)
     }
 }
 

@@ -52,7 +52,22 @@ final class LiveSession {
         } }
         listener.onPartial = { [weak self] t in Task { @MainActor in self?.companion.setCaption(t); self?.activity.set(.listening, t) } }
         // When a walkthrough finishes, the island goes back to idle.
-        companion.onWalkthroughEnd = { [weak self] in self?.activity.settle(after: 0.5) }
+        companion.onWalkthroughEnd = { [weak self] in
+            self?.activity.settle(after: 0.5)
+            AgentOrb.shared.endGuide()
+        }
+        // The floating agent is the hand: it flies to each step, and says it when it arrives.
+        companion.handEnabled = { AgentOrb.shared.enabled }
+        companion.handPosition = { AgentOrb.shared.centerCG }
+        companion.onStep = { [weak self] t, i, n in
+            guard let self else { return }
+            self.activity.set(.guiding(step: i + 1, of: n), t.label)
+            if AgentOrb.shared.enabled {
+                AgentOrb.shared.guide(toCG: t.point, box: t.box, text: t.label, step: i, of: n)
+            }
+            // Step 1 is covered by the spoken overview; later steps speak as the hand arrives.
+            if i > 0, self.settings.speakReplies { self.voice.enqueue(t.label) }
+        }
     }
 
     func start() {
@@ -161,6 +176,7 @@ final class LiveSession {
         speaker.stop()
         chain?.voice.stop()
         companion.clear()
+        AgentOrb.shared.endGuide()
         activity.set(.idle, "")
     }
 
@@ -190,7 +206,6 @@ final class LiveSession {
                         pointed = true
                         self.companion.append(target)
                         self.stepCount += 1
-                        self.activity.set(.guiding(step: 1, of: 1), target.label)
                     case .sentence(let s):
                         if self.settings.speakReplies {
                             if answer == nil, !self.spokeThisTurn { Log.timing("first sentence", since: t0) }
@@ -211,6 +226,7 @@ final class LiveSession {
                 if !pointed {
                     self.companion.setMood(.idle, caption: answer.speech)
                     self.activity.set(.answering, answer.speech)
+                    AgentOrb.shared.say(answer.speech, for: max(4, Double(answer.speech.count) * 0.07))
                     self.activity.settle(after: max(4, Double(answer.speech.count) * 0.07))
                     self.fadeCaption(after: max(4, Double(answer.speech.count) * 0.07))
                 } else if !self.settings.speakReplies {
@@ -248,12 +264,37 @@ final class LiveSession {
         fadeCaption(after: 1.5)
     }
 
+    /// `--demo-guide`: a three-step walkthrough over real buttons in the front app, showing
+    /// each kind of annotation, with no model call. For seeing the hand without asking.
+    func demoGuide() {
+        guard let app = NSWorkspace.shared.frontmostApplication else { return }
+        let display = CGDisplayBounds(CGMainDisplayID())
+        let (elements, _) = ScreenReader.readElements(pid: app.processIdentifier, within: display)
+        let buttons = elements.filter { ["button", "menubaritem", "checkbox", "tab"].contains($0.role) && $0.frame.width > 16 }
+        var picks: [ScreenElement] = []
+        for e in buttons where !picks.contains(where: { abs($0.frame.midX - e.frame.midX) < 120 && abs($0.frame.midY - e.frame.midY) < 80 }) {
+            picks.append(e)
+            if picks.count == 3 { break }
+        }
+        guard picks.count == 3 else {
+            show(ListenerError.message("Demo needs an app with a few buttons in front (try Finder or Safari)."))
+            return
+        }
+        let marks: [Pointer.Mark] = [.ring, .arrow, .spotlight]
+        let steps = zip(picks, marks).map { e, m in
+            Companion.Target(point: CGPoint(x: e.frame.midX, y: e.frame.midY), frame: e.frame,
+                             label: "This is \(e.label) (\(m.rawValue))", mark: m)
+        }
+        companion.walk(steps)
+        if settings.speakReplies { voice.enqueue("Here's a three step tour. Click each one, or wait.") }
+    }
+
     private func resolve(_ p: Pointer, on screen: ScreenContext) -> Companion.Target? {
         if let id = p.element, let e = screen.element(id) {
-            return .init(point: CGPoint(x: e.frame.midX, y: e.frame.midY), frame: e.frame, label: p.label)
+            return .init(point: CGPoint(x: e.frame.midX, y: e.frame.midY), frame: e.frame, label: p.label, mark: p.mark)
         }
         if let ip = p.imagePoint {
-            return .init(point: screen.imageToScreen(ip), frame: nil, label: p.label)
+            return .init(point: screen.imageToScreen(ip), frame: nil, label: p.label, mark: p.mark)
         }
         return nil
     }

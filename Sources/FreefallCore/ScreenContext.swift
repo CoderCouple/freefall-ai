@@ -104,7 +104,7 @@ public enum ScreenReader {
     ]
 
     /// Walks the front app's windows breadth-first and keeps labelled, visible elements.
-    static func readElements(pid: pid_t, within bounds: CGRect, limit: Int = 300) -> ([ScreenElement], String) {
+    public static func readElements(pid: pid_t, within bounds: CGRect, limit: Int = 300) -> ([ScreenElement], String) {
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.3)   // a hung app must not hang the answer
         var roots: [AXUIElement] = []

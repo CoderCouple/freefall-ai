@@ -1,5 +1,6 @@
 import AppKit
 import QuartzCore
+import FreefallCore
 
 /// The periwinkle chevron that rides next to the user's cursor, flies to things it wants to
 /// show, and carries a caption. One click-through window per screen; the chevron is drawn on
@@ -8,7 +9,19 @@ final class Companion {
     enum Mood { case idle, listening, thinking, pointing }
 
     /// A resolved place to point at, in global top-left coordinates.
-    struct Target { let point: CGPoint; let frame: CGRect?; let label: String }
+    struct Target {
+        let point: CGPoint; let frame: CGRect?; let label: String
+        var mark: Pointer.Mark = .ring
+        /// The area to annotate: the element, or a small square around a bare point.
+        var box: CGRect { frame ?? CGRect(x: point.x - 14, y: point.y - 14, width: 28, height: 28) }
+    }
+
+    /// When the floating agent is on, it is the pointer: the overlay only draws annotations,
+    /// and the orb flies to each step. `hand` reports its centre (top-left coordinates).
+    var handEnabled: () -> Bool = { false }
+    var handPosition: () -> CGPoint? = { nil }
+    /// A step began: (target, index, count).
+    var onStep: ((Target, Int, Int) -> Void)?
 
     private var windows: [CompanionWindow] = []
     private var timer: Timer?
@@ -26,8 +39,18 @@ final class Companion {
     private var caption = ""
     private var level: CGFloat = 0
     var onWalkthroughEnd: (() -> Void)?
+    private var clickMonitor: Any?
+    private var advanceAt: CFTimeInterval?
 
     func start() {
+        // Guided steps move on when the user clicks the thing being pointed at.
+        clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) { [weak self] _ in
+            guard let self, self.mood == .pointing, !self.targets.isEmpty else { return }
+            let m = self.mouse()
+            if self.targets[self.targetIndex].box.insetBy(dx: -16, dy: -16).contains(m) {
+                self.advanceAt = CACurrentMediaTime() + 0.35
+            }
+        }
         rebuildWindows()
         position = mouse()
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
@@ -70,6 +93,8 @@ final class Companion {
     private func beginStep() {
         let t = targets[targetIndex]
         caption = t.label
+        advanceAt = nil
+        onStep?(t, targetIndex, targets.count)
         // Land just above the target so the chevron's tip touches it.
         let landing = CGPoint(x: t.point.x, y: (t.frame?.minY ?? t.point.y - 10) - 6 - CompanionView.size.height / 2)
         // 200–500 ms depending on distance (spec), so short hops feel snappy and long ones readable.
@@ -100,13 +125,20 @@ final class Companion {
                     for w in windows { w.view.ripple(around: r, screenFrame: w.globalFrame) }
                 }
             }
-            let hold = max(2.8, Double(t.label.count) * 0.09)
-            let movedAway = hypot(m.x - mouseAtPoint.x, m.y - mouseAtPoint.y) > 240
-            if now - stepStarted > hold || (targetIndex == targets.count - 1 && movedAway) {
+            let hand = handEnabled()
+            // With the hand, each step waits for the user to click it (or 25 s); without it,
+            // steps hold just long enough to read.
+            let hold = hand ? 25 : max(2.8, Double(t.label.count) * 0.09)
+            let movedAway = !hand && hypot(m.x - mouseAtPoint.x, m.y - mouseAtPoint.y) > 240
+            let clicked = advanceAt.map { now >= $0 } ?? false
+            if clicked, targetIndex == targets.count - 1 {
+                targets = []; mood = .idle; caption = ""; advanceAt = nil
+                onWalkthroughEnd?()
+            } else if clicked || now - stepStarted > hold || (targetIndex == targets.count - 1 && movedAway) {
                 if targetIndex + 1 < targets.count {
                     targetIndex += 1
                     beginStep()
-                } else if now - stepStarted > 9 || movedAway {
+                } else if now - stepStarted > (hand ? 25 : 9) || movedAway {
                     targets = []; mood = .idle; caption = ""
                     onWalkthroughEnd?()
                 }
@@ -123,9 +155,17 @@ final class Companion {
         heading += angleDelta(heading, want) * 0.2
 
         let target = mood == .pointing && !targets.isEmpty ? targets[targetIndex] : nil
+        let hand = handEnabled()
+        // Annotations wait until the pointer (orb or chevron) has arrived.
+        let arrived = hand ? (handPosition().map { p in target.map { hypot(p.x - $0.box.midX, p.y - $0.box.midY) < 200 } ?? false } ?? true) : flight == nil
+        let steps: [CompanionView.StepMark] = targets.count > 1 ? targets.enumerated().map { i, t in
+            .init(box: t.box, number: i + 1, status: i < targetIndex ? .done : i == targetIndex ? .current : .upcoming)
+        } : []
         let state = CompanionView.State(position: position, heading: heading, mood: mood, caption: caption,
-                                        level: level, ring: flight == nil ? target?.frame ?? target.map { CGRect(x: $0.point.x - 14, y: $0.point.y - 14, width: 28, height: 28) } : nil,
-                                        time: now)
+                                        level: level, ring: arrived ? target?.box : nil,
+                                        time: now, showPointer: !hand, mark: target?.mark ?? .ring,
+                                        arrowFrom: hand && arrived && target?.mark == .arrow ? handPosition() : nil,
+                                        steps: steps)
         for w in windows { w.view.render(state, screenFrame: w.globalFrame) }
     }
 
@@ -178,7 +218,21 @@ final class CompanionView: NSView {
     struct State {
         let position: CGPoint, heading: CGFloat, mood: Companion.Mood, caption: String
         let level: CGFloat, ring: CGRect?, time: CFTimeInterval
+        /// False when the floating agent is the pointer: draw annotations only.
+        var showPointer = true
+        var mark: Pointer.Mark = .ring
+        var arrowFrom: CGPoint?
+        var steps: [StepMark] = []
     }
+
+    struct StepMark {
+        enum Status { case done, current, upcoming }
+        let box: CGRect, number: Int, status: Status
+    }
+
+    private let spotlight = CAShapeLayer()
+    private let arrow = CAShapeLayer()
+    private var markers: [CALayer] = []
     static let size = CGSize(width: 20, height: 15)
 
     private let chevron = CAShapeLayer()
@@ -232,10 +286,96 @@ final class CompanionView: NSView {
         tagText.contentsScale = NSScreen.main?.backingScaleFactor ?? 2
         nameTag.addSublayer(tagText)
 
-        [ring, bubble, nameTag, chevron].forEach { layer?.addSublayer($0) }
+        spotlight.fillColor = NSColor.black.withAlphaComponent(0.45).cgColor
+        spotlight.fillRule = .evenOdd
+        arrow.strokeColor = Brand.periwinkle.cgColor
+        arrow.fillColor = nil
+        arrow.lineWidth = 3
+        arrow.lineCap = .round
+        arrow.lineJoin = .round
+        arrow.shadowColor = NSColor.black.cgColor
+        arrow.shadowOpacity = 0.35
+        arrow.shadowRadius = 3
+        arrow.shadowOffset = .zero
+
+        [spotlight, ring, arrow, bubble, nameTag, chevron].forEach { layer?.addSublayer($0) }
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    /// Spotlight, arrow and numbered step markers. Ring is drawn in render().
+    private func renderAnnotations(_ s: State, screenFrame: CGRect) {
+        func local(_ r: CGRect) -> CGRect { r.offsetBy(dx: -screenFrame.minX, dy: -screenFrame.minY) }
+
+        // Spotlight: dim everything except the target.
+        if s.mark == .spotlight, let r = s.ring, screenFrame.intersects(r) {
+            let hole = local(r).insetBy(dx: -10, dy: -10)
+            let p = CGMutablePath()
+            p.addRect(bounds)
+            p.addPath(CGPath(roundedRect: hole, cornerWidth: 12, cornerHeight: 12, transform: nil))
+            spotlight.path = p
+            spotlight.isHidden = false
+        } else {
+            spotlight.isHidden = true
+        }
+
+        // Arrow: a gentle curve from the orb to the target's nearest edge, with a head.
+        if let from = s.arrowFrom, let r = s.ring, screenFrame.intersects(r) {
+            let a = CGPoint(x: from.x - screenFrame.minX, y: from.y - screenFrame.minY)
+            let box = local(r).insetBy(dx: -8, dy: -8)
+            let b = CGPoint(x: min(max(a.x, box.minX), box.maxX), y: min(max(a.y, box.minY), box.maxY))
+            let dx = b.x - a.x, dy = b.y - a.y, len = max(1, hypot(dx, dy))
+            let start = CGPoint(x: a.x + dx / len * 40, y: a.y + dy / len * 40)    // leave the orb's edge
+            let ctrl = CGPoint(x: (start.x + b.x) / 2 - dy / len * 30, y: (start.y + b.y) / 2 + dx / len * 30)
+            let p = CGMutablePath()
+            p.move(to: start)
+            p.addQuadCurve(to: b, control: ctrl)
+            let ang = atan2(b.y - ctrl.y, b.x - ctrl.x)
+            for side in [-1.0, 1.0] {
+                p.move(to: b)
+                p.addLine(to: CGPoint(x: b.x - 14 * cos(ang + side * 0.5), y: b.y - 14 * sin(ang + side * 0.5)))
+            }
+            arrow.path = p
+            arrow.isHidden = false
+        } else {
+            arrow.isHidden = true
+        }
+
+        // Numbered markers on every step, so the whole path is visible at once.
+        while markers.count < s.steps.count {
+            let m = CALayer()
+            m.cornerRadius = 11
+            m.borderWidth = 2
+            let t = CATextLayer()
+            t.fontSize = 12
+            t.font = Brand.font(12, weight: .bold)
+            t.alignmentMode = .center
+            t.contentsScale = NSScreen.main?.backingScaleFactor ?? 2
+            m.addSublayer(t)
+            layer?.insertSublayer(m, below: bubble)
+            markers.append(m)
+        }
+        for (i, m) in markers.enumerated() {
+            guard i < s.steps.count, screenFrame.intersects(s.steps[i].box) else { m.isHidden = true; continue }
+            let step = s.steps[i]
+            let box = local(step.box)
+            m.isHidden = false
+            m.frame = CGRect(x: box.minX - 12, y: box.minY - 12, width: 22, height: 22)
+            let text = m.sublayers?.first as? CATextLayer
+            text?.frame = CGRect(x: 0, y: 3, width: 22, height: 18)
+            switch step.status {
+            case .current:
+                m.backgroundColor = Brand.periwinkle.cgColor; m.borderColor = Brand.periwinkle.cgColor
+                text?.string = "\(step.number)"; text?.foregroundColor = Brand.obsidian.cgColor; m.opacity = 1
+            case .done:
+                m.backgroundColor = Brand.obsidian.cgColor; m.borderColor = Brand.periwinkle.cgColor
+                text?.string = "✓"; text?.foregroundColor = Brand.periwinkle.cgColor; m.opacity = 0.7
+            case .upcoming:
+                m.backgroundColor = Brand.obsidian.withAlphaComponent(0.85).cgColor; m.borderColor = Brand.slate.cgColor
+                text?.string = "\(step.number)"; text?.foregroundColor = Brand.frost.cgColor; m.opacity = 0.9
+            }
+        }
+    }
 
     /// An expanding ring that fades out around a target, once.
     func ripple(around rect: CGRect, screenFrame: CGRect) {
@@ -265,7 +405,8 @@ final class CompanionView: NSView {
         CATransaction.setDisableActions(true)
         let local = CGPoint(x: s.position.x - screenFrame.minX, y: s.position.y - screenFrame.minY)
         let here = bounds.insetBy(dx: -40, dy: -40).contains(local)
-        chevron.isHidden = !here
+        chevron.isHidden = !here || !s.showPointer
+        renderAnnotations(s, screenFrame: screenFrame)
 
         // Breathing while idle, pulsing with the voice while listening, a quick bob while thinking.
         var scale: CGFloat = 1
@@ -289,7 +430,7 @@ final class CompanionView: NSView {
             ring.isHidden = true
         }
 
-        let showTag = here && s.mood == .idle && s.caption.isEmpty
+        let showTag = false   // the floating agent is Freefall's visible presence now
         nameTag.isHidden = !showTag
         if showTag {
             let w: CGFloat = 56, h: CGFloat = 18
@@ -298,7 +439,7 @@ final class CompanionView: NSView {
             tagText.frame = CGRect(x: 0, y: 2, width: w, height: h - 2)
         }
 
-        let showBubble = here && !s.caption.isEmpty
+        let showBubble = here && !s.caption.isEmpty && s.showPointer
         bubble.isHidden = !showBubble
         if showBubble {
             let maxW: CGFloat = 300
