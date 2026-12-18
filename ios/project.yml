@@ -1,0 +1,49 @@
+# XcodeGen spec for the iPhone companion. Generate with: cd ios && xcodegen
+name: FreefallRemote
+options:
+  bundleIdPrefix: dev.freefall
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+packages:
+  Freefall:
+    path: ..
+targets:
+  FreefallRemote:
+    type: application
+    platform: iOS
+    sources:
+      - path: FreefallRemote
+        excludes:
+          - "Info.plist"
+    dependencies:
+      - package: Freefall
+        product: FFBridge
+    info:
+      path: FreefallRemote/Info.plist
+      properties:
+        CFBundleDisplayName: Freefall
+        CFBundleShortVersionString: "0.1"
+        CFBundleVersion: "1"
+        UILaunchScreen:
+          UIColorName: ""
+        UIUserInterfaceStyle: Dark
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIApplicationSupportsIndirectInputEvents: true
+        NSCameraUsageDescription: Freefall scans the pairing code shown on your Mac.
+        NSMicrophoneUsageDescription: Hold the mic button to ask Freefall a question out loud.
+        NSSpeechRecognitionUsageDescription: Your question is transcribed on this iPhone before it is sent to your Mac.
+        NSLocalNetworkUsageDescription: Freefall connects directly to your Mac on your local network.
+        NSBonjourServices: [_freefall._tcp]
+        CFBundleURLTypes:
+          - CFBundleURLName: dev.freefall.remote.pair
+            CFBundleURLSchemes: [freefall]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.freefall.remote
+        PRODUCT_NAME: FreefallRemote
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: ""
