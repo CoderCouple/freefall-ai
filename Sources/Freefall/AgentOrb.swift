@@ -8,7 +8,7 @@ import SwiftUI
 @MainActor
 final class AgentOrb: NSObject {
     static let shared = AgentOrb()
-    static let size: CGFloat = 64
+    static let size: CGFloat = 52
     /// Room around the orb so its glow fades out instead of being clipped into a square.
     static let pad: CGFloat = 40
 
@@ -22,6 +22,10 @@ final class AgentOrb: NSObject {
         @Published var step = ""          // "2/3", empty for single answers
         @Published var captionOnLeft = false
         @Published var speaking = false
+        /// Where the octopus looks: the cursor, or the target while guiding (-1…1, y down).
+        @Published var gaze: CGVector = .zero
+        /// Last time Freefall did anything; after a few idle minutes the octopus dozes off.
+        var lastActive = Date()
     }
 
     let model = Model()
@@ -184,6 +188,17 @@ final class AgentOrb: NSObject {
         model.facing += d * 0.15
 
         if let until = captionUntil, now > until { model.caption = ""; captionUntil = nil }
+
+        // Eyes follow the mouse (or the target while guiding), easing so they don't jitter.
+        let look = guideFocus ?? mouse
+        let gx = look.x - position.x, gy = -(look.y - position.y)          // Cocoa → y-down
+        let dist = max(1, hypot(gx, gy))
+        let reach = min(1, dist / 220)                                     // near the orb: look less far
+        let want2 = CGVector(dx: gx / dist * reach, dy: gy / dist * reach)
+        let g = model.gaze
+        let next = CGVector(dx: g.dx + (want2.dx - g.dx) * 0.25, dy: g.dy + (want2.dy - g.dy) * 0.25)
+        if abs(next.dx - g.dx) + abs(next.dy - g.dy) > 0.002 { model.gaze = next }
+        if Activity.shared.state != .idle || model.guiding { model.lastActive = Date() }
         let speaking = isSpeaking()
         if speaking != model.speaking { model.speaking = speaking }
 
@@ -374,26 +389,19 @@ struct OrbView: View {
                     }
                 }
 
-                // The disc.
+                // The disc, as before, with the Octonote octopus inside it.
                 Circle()
                     .fill(RadialGradient(colors: [Color(NSColor(hex: 0x1D2340)), Color(Brand.obsidian)],
                                          center: .init(x: 0.5, y: 0.3), startRadius: 2, endRadius: size * 0.7))
                     .frame(width: size, height: size)
                     .shadow(color: .black.opacity(0.4), radius: 6, y: 3)
+                OctopusView(mood: mood(look: look, time: time), ink: peri, paper: Color(Brand.obsidian),
+                            blink: blink(time: time, look: look), talk: look == .speaking ? CGFloat(abs(sin(time * 11))) : 0,
+                            time: time, gaze: model.gaze)
+                    .frame(width: size * 0.64, height: size * 0.64)
+                    .offset(y: look == .speaking ? CGFloat(sin(time * 9)) * 1 : 0)
 
                 rim(look: look, accent: accent, time: time)
-
-                // The mark: falling chevrons while thinking, otherwise the logo turned toward its focus.
-                Group {
-                    if look == .thinking {
-                        MarkSteps(lit: Int(time * 6) % 3)
-                    } else {
-                        MarkShape().fill(peri.opacity(look == .idle ? 0.85 : 1))
-                    }
-                }
-                .frame(width: 26, height: 30)
-                .rotationEffect(.radians(Double(model.facing)))
-                .offset(y: look == .speaking ? CGFloat(sin(time * 9)) * 1.5 : 0)
 
                 // Badges.
                 if look == .listening {
@@ -428,6 +436,23 @@ struct OrbView: View {
         }
     }
 
+    /// Which octopus face to show.
+    private func mood(look: Look, time: Double) -> Octopus.Mood {
+        switch look {
+        case .thinking: return .waiting
+        case .needsYou: return .error
+        case .idle where Date().timeIntervalSince(model.lastActive) > 180: return .sleepy
+        default: return .happy
+        }
+    }
+
+    /// A quick blink every few seconds while awake.
+    private func blink(time: Double, look: Look) -> CGFloat {
+        guard look != .thinking else { return 0 }
+        let cycle = time.truncatingRemainder(dividingBy: 4.3)
+        return cycle < 0.14 ? CGFloat(sin(cycle / 0.14 * .pi)) : 0
+    }
+
     @ViewBuilder private func rim(look: Look, accent: Color, time: Double) -> some View {
         switch look {
         case .idle:
@@ -444,7 +469,9 @@ struct OrbView: View {
                 .stroke(peri, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
                 .frame(width: size, height: size)
                 .rotationEffect(.degrees(time * 300))
-        case .speaking, .guiding:
+        case .speaking:
+            Circle().stroke(peri, lineWidth: 1.5).frame(width: size, height: size)
+        case .guiding:
             Circle().stroke(peri, lineWidth: 1.5).frame(width: size, height: size)
         case .needsYou:
             Circle().stroke(amber, lineWidth: 2).frame(width: size, height: size)
