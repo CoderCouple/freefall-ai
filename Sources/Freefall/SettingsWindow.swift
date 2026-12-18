@@ -7,6 +7,8 @@ final class SettingsForm: ObservableObject {
     @Published var key: String = ""
     @Published var saved = false
     @Published var elevenKey: String = ""
+    @Published var grants: [String] = AgentRunner.alwaysGrants
+    @Published var grantsShown = false
     @Published var elevenSaved = false
 }
 
@@ -73,6 +75,25 @@ struct SettingsView: View {
                      ? "Optional. With a key, replies are spoken by a human-sounding voice (Flash v2.5). Only the reply text is sent to ElevenLabs, never your screen. Get a key at elevenlabs.io › Developers › API Keys."
                      : "On. Replies use ElevenLabs; if it fails, Freefall falls back to the Mac voice.")
                     .font(.system(size: 11)).foregroundColor(Color(Brand.slate)).fixedSize(horizontal: false, vertical: true)
+            }
+
+            if !AgentRunner.alwaysGrants.isEmpty || form.grantsShown {
+                group("Agent: always allowed") {
+                    ForEach(form.grants, id: \.self) { g in
+                        HStack {
+                            Text(g).font(.system(size: 11)).foregroundColor(Color(Brand.frost)).lineLimit(2)
+                            Spacer()
+                            Button("Remove") {
+                                AgentRunner.alwaysGrants.removeAll { $0 == g }
+                                form.grants = AgentRunner.alwaysGrants
+                            }
+                        }
+                    }
+                    if form.grants.isEmpty {
+                        Text("Nothing is always allowed. The agent asks every time.").font(.system(size: 11)).foregroundColor(Color(Brand.slate))
+                    }
+                }
+                .onAppear { form.grants = AgentRunner.alwaysGrants; form.grantsShown = true }
             }
 
             group("Voice") {

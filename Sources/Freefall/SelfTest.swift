@@ -132,6 +132,16 @@ enum SelfTest {
         check("live: 'thanks, that's all' ends it", LiveSession.isGoodbye("Thanks that's all"))
         check("live: a real question doesn't", !LiveSession.isGoodbye("how do I stop the music?"))
 
+        print("\n== Intent ==")
+        for q in ["Open Notes and write a shopping list", "Create a new folder called Taxes", "please send this to Priya",
+                  "search for flights to Tokyo", "turn on dark mode for me", "Play some music"] {
+            check("agent: \(q)", Intent.classify(q) == .agent)
+        }
+        for q in ["where is the share button?", "How do I turn on dark mode", "what does this error mean",
+                  "show me how to make a pivot table", "explain this chart", "is this safe to delete"] {
+            check("guide: \(q)", Intent.classify(q) == .guide)
+        }
+
         print("\n== Brand ==")
         check("chevron tip is centred at the bottom", Brand.chevron(width: 20, thickness: 5).boundingBox == CGRect(x: 0, y: 0, width: 20, height: 15))
 

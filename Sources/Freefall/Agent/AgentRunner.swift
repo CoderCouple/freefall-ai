@@ -23,7 +23,22 @@ final class AgentRunner: ObservableObject {
         let summary: String
         let detail: String
         let expires: Date
+        /// Whether "Always allow" is offered. Never for running commands or spending money.
+        let canAlways: Bool
     }
+
+    /// How long a yes lasts (ARCHITECTURE §6): this once, the rest of this task, or always for
+    /// this exact action (kept in Settings, where it can be revoked).
+    enum Scope { case once, task, always }
+
+    /// Approvals granted for the current task, keyed by the exact action description.
+    private var taskGrants: Set<String> = []
+    nonisolated static let alwaysKey = "agentAlwaysAllow"
+    nonisolated static var alwaysGrants: [String] {
+        get { UserDefaults.standard.stringArray(forKey: alwaysKey) ?? [] }
+        set { UserDefaults.standard.set(newValue, forKey: alwaysKey) }
+    }
+    private var pendingKey: String?
 
     @Published private(set) var task = ""
     @Published private(set) var steps: [Step] = []
@@ -47,6 +62,7 @@ final class AgentRunner: ObservableObject {
             return
         }
         self.task = task
+        taskGrants = []
         steps = []
         result = nil
         running = true
@@ -69,8 +85,16 @@ final class AgentRunner: ObservableObject {
     }
 
     /// From the panel, the island, voice or the phone.
-    func resolveApproval(_ ok: Bool) {
+    func resolveApproval(_ ok: Bool, scope: Scope = .once) {
         if let a = approval { PhoneBridge.shared.withdraw(approvalID: a.id) }
+        if ok, let key = pendingKey {
+            switch scope {
+            case .once: break
+            case .task: taskGrants.insert(key)
+            case .always: if approval?.canAlways == true, !Self.alwaysGrants.contains(key) { Self.alwaysGrants.append(key) }
+            }
+        }
+        pendingKey = nil
         approval = nil
         approvalWaiter?.resume(returning: ok)
         approvalWaiter = nil
@@ -131,8 +155,14 @@ final class AgentRunner: ObservableObject {
                         try await Task.sleep(nanoseconds: 450_000_000)
                     }
 
+                    // A yes given earlier for this exact action (this task, or always) still stands.
+                    if case .ask(let reason) = verdict, taskGrants.contains(reason) || Self.alwaysGrants.contains(reason) {
+                        verdict = .allow
+                        steps[i].note += " (allowed earlier)"
+                    }
                     if case .ask(let reason) = verdict {
                         steps[i].status = .waiting
+                        pendingKey = reason
                         Activity.shared.set(.approval, reason)
                         let ok = await requestApproval(summary: reason, detail: action.summary)
                         try Task.checkCancellation()
@@ -177,7 +207,10 @@ final class AgentRunner: ObservableObject {
     }
 
     private func requestApproval(summary: String, detail: String) async -> Bool {
-        let a = Approval(summary: summary, detail: detail, expires: Date().addingTimeInterval(90))
+        let lower = summary.lowercased()
+        let money = ["pay", "buy", "purchase", "order", "checkout", "donate", "subscribe", "transfer"].contains { lower.contains($0) }
+        let a = Approval(summary: summary, detail: detail, expires: Date().addingTimeInterval(90),
+                         canAlways: !summary.hasPrefix("Run ") && !money)
         approval = a
         PhoneBridge.shared.requestApproval(id: a.id, summary: summary, details: detail, expires: a.expires)
         NSSound(named: "Tink")?.play()
@@ -319,6 +352,11 @@ struct AgentPanelView: View {
                         Button("Deny") { run.resolveApproval(false) }.buttonStyle(PillButton(primary: false)).frame(maxWidth: .infinity)
                         Button("Approve once") { run.resolveApproval(true) }.buttonStyle(PillButton(primary: true)).frame(maxWidth: .infinity)
                     }
+                    HStack(spacing: 14) {
+                        Button("Allow for this task") { run.resolveApproval(true, scope: .task) }
+                        if a.canAlways { Button("Always allow this") { run.resolveApproval(true, scope: .always) } }
+                    }
+                    .buttonStyle(.plain).font(.system(size: 11.5)).foregroundColor(Color(Brand.glacier))
                 }
                 .padding(12)
                 .background(RoundedRectangle(cornerRadius: 12).fill(carbon).overlay(RoundedRectangle(cornerRadius: 12).stroke(amber.opacity(0.5))))
