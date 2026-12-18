@@ -27,6 +27,8 @@ final class LiveSession {
     private let activity = Activity.shared
     /// Hands-free listening (from the command bar): ends on its own after a pause.
     private var handsFree = false
+    /// Live mode: a continuing conversation. After each answer finishes speaking, it listens again.
+    private(set) var live = false
     private var lastSound = Date()
     private var heardSomething = false
 
@@ -84,9 +86,55 @@ final class LiveSession {
     /// Tap of right ⌥: the command bar, same as ⌥Space.
     func openPrompt() { CommandBar.shared.show() }
 
+    // MARK: - Live mode
+
+    /// ⌃⌥V or "Talk it through": start (or end) a conversation.
+    func toggleLive() { live ? endLive(saying: nil) : startLive() }
+
+    func startLive() {
+        live = true
+        if settings.speakReplies { voice.enqueue("I'm listening.") }
+        continueLive(after: 0.2)
+    }
+
+    func endLive(saying line: String?) {
+        guard live else { return }
+        live = false
+        handsFree = false
+        if listening { listener.cancel(); listening = false }
+        if let line, settings.speakReplies { voice.enqueue(line) }
+        activity.set(.idle, "")
+    }
+
+    /// After an answer, wait for Freefall to finish talking, then listen again.
+    private func continueLive(after delay: Double = 0.35) {
+        guard live else { return }
+        Task { [weak self] in
+            // Don't listen to ourselves, and don't cut a walkthrough short: wait until the voice is
+            // quiet and any guided steps are finished (up to 3 minutes).
+            for _ in 0..<1800 {
+                guard let self, self.live else { return }
+                let speaking = self.chain?.voice.isSpeaking ?? self.speaker.isSpeaking
+                if !speaking, self.companion.mood != .pointing { break }
+                try? await Task.sleep(nanoseconds: 100_000_000)
+            }
+            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            guard let self, self.live, !self.listening else { return }
+            self.listenHandsFree()
+        }
+    }
+
+    nonisolated static func isGoodbye(_ s: String) -> Bool {
+        let t = s.lowercased().trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+        return ["stop", "stop listening", "that's all", "thats all", "that's it", "goodbye", "bye", "thanks that's all",
+                "thank you that's all", "end", "end conversation", "we're done", "never mind"].contains(t)
+    }
+
     /// "Talk it through" in the command bar: listen without holding a key.
     func listenHandsFree() {
-        pressed()
+        let keepLive = live
+        pressed()                      // stops anything in flight (which ends live), then starts listening
+        live = keepLive
         guard listening else { return }
         handsFree = true
         heardSomething = false
@@ -161,6 +209,10 @@ final class LiveSession {
             guard let self else { return }
             let text = await self.listener.finish()
             if Task.isCancelled { return }
+            if text.isEmpty, self.live, self.listener.lastProblem == nil {
+                self.endLive(saying: nil)            // nobody spoke: the conversation is over
+                return
+            }
             if text.isEmpty {
                 let why = self.listener.lastProblem ?? "I didn’t catch that. Hold right ⌥ while you talk."
                 self.companion.setMood(.idle, caption: why)
@@ -182,6 +234,7 @@ final class LiveSession {
     /// Stops listening, speaking and pointing. Also what the phone's Stop button does.
     func interrupt() {
         if AgentRunner.shared.running { AgentRunner.shared.stop(reason: "Stopped.") }
+        live = false
         work?.cancel(); work = nil
         if listening { listener.cancel(); listening = false }
         speaker.stop()
@@ -195,7 +248,8 @@ final class LiveSession {
 
     func ask(_ question: String) {
         work?.cancel()
-        if let command = QuickCommand.match(question), run(command) { return }
+        if live, Self.isGoodbye(question) { endLive(saying: "Okay. Talk soon."); return }
+        if let command = QuickCommand.match(question), run(command) { continueLive(); return }
         guard let model = currentModel() else { show(AssistantError.noKey); SettingsWindow.show(); return }
         companion.setMood(.thinking, caption: question)
         activity.set(.thinking, question)
@@ -232,7 +286,8 @@ final class LiveSession {
                 self.stepCount = 0
                 guard let answer, !Task.isCancelled else { return }
                 Log.timing("answer complete", since: t0)
-                self.recent = Array((self.recent + [Exchange(question: question, answer: answer.speech)]).suffix(4))
+                // A live conversation remembers more of what was said.
+                self.recent = Array((self.recent + [Exchange(question: question, answer: answer.speech)]).suffix(self.live ? 8 : 4))
                 PhoneBridge.shared.send(.answer(speech: answer.speech))
                 if !pointed {
                     self.companion.setMood(.idle, caption: answer.speech)
@@ -243,10 +298,11 @@ final class LiveSession {
                 } else if !self.settings.speakReplies {
                     self.companion.setCaption(answer.speech)     // silent mode: the caption carries the answer
                 }
+                self.continueLive()
             } catch {
                 self.spokeThisTurn = false
                 self.stepCount = 0
-                if !Task.isCancelled { self.show(error) }
+                if !Task.isCancelled { self.show(error); self.endLive(saying: nil) }
             }
         }
     }

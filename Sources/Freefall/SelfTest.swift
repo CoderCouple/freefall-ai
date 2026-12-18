@@ -127,6 +127,11 @@ enum SelfTest {
         check("open_url adds https", AgentAction.parse(["action": "open_url", "url": "github.com"]) == .openURL(URL(string: "https://github.com")!))
         check("wait is capped at 5 s", AgentAction.parse(["action": "wait", "seconds": 60]) == .wait(seconds: 5))
 
+        print("\n== Live ==")
+        check("live: 'Stop.' ends it", LiveSession.isGoodbye("Stop."))
+        check("live: 'thanks, that's all' ends it", LiveSession.isGoodbye("Thanks that's all"))
+        check("live: a real question doesn't", !LiveSession.isGoodbye("how do I stop the music?"))
+
         print("\n== Brand ==")
         check("chevron tip is centred at the bottom", Brand.chevron(width: 20, thickness: 5).boundingBox == CGRect(x: 0, y: 0, width: 20, height: 15))
 

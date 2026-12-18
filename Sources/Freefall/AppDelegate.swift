@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let companion = Companion()
     private let island = Island()
     private var agentHotkey: GlobalHotkey?
+    private var liveHotkey: GlobalHotkey?
     private var session: LiveSession!
 
     func applicationDidFinishLaunching(_ note: Notification) {
@@ -39,7 +40,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         // The command bar: ⌥Space, or ⌃Space when another app owns ⌥Space.
         CommandBar.shared.onAsk = { [weak self] q in self?.session.ask(q) }
-        CommandBar.shared.onTalk = { [weak self] in self?.session.listenHandsFree() }
+        CommandBar.shared.onTalk = { [weak self] in self?.session.startLive() }
+        // ⌃⌥V: start or end a Live conversation.
+        liveHotkey = GlobalHotkey.register(keyCode: kVK_ANSI_V, modifiers: controlKey | optionKey, id: 3) { [weak self] in
+            self?.session.toggleLive()
+        }
         CommandBar.shared.onAgent = { task in AgentRunner.shared.start(task) }
         AgentRunner.shared.speak = { [weak self] text in self?.session.say(text) }
         // ⌃⌥A opens the command bar ready for an agent task (Enter still guides; ⌘3 runs the agent).
@@ -118,6 +123,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         hint.isEnabled = false
         menu.addItem(hint)
         menu.addItem(item("Ask Freefall…  \(CommandBar.shared.shortcutLabel)", #selector(typeQuestion)))
+        menu.addItem(item(session.live ? "End Live Conversation  ⌃⌥V" : "Start Live Conversation  ⌃⌥V", #selector(toggleLive)))
+        menu.addItem(item("Run Agent…  ⌃⌥A", #selector(typeQuestion)))
         menu.addItem(.separator())
         for missing in Permissions.missing() {
             menu.addItem(item("⚠︎ Allow \(missing.name)…", #selector(openGuide)))
@@ -144,6 +151,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func openGuide() { Onboarding.show() }
     @objc private func pairPhone() { PairWindow.show() }
     @objc private func toggleOrb() { AgentOrb.shared.enabled.toggle() }
+    @objc private func toggleLive() { session.toggleLive() }
     @objc private func openPermission(_ sender: NSMenuItem) {
         if let url = sender.representedObject as? URL { NSWorkspace.shared.open(url) }
     }

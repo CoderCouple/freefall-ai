@@ -180,7 +180,7 @@ struct CommandBarView: View {
 
             VStack(spacing: 2) {
                 row(icon: "cursorarrow.rays", title: "Guide me", subtitle: "Point at each step on screen", key: "↵", active: true, action: submit)
-                row(icon: "waveform", title: "Talk it through", subtitle: "Ask out loud instead of typing", key: "⌘ 2", active: false, action: talk)
+                row(icon: "waveform", title: "Talk it through", subtitle: "A live conversation: it answers, then listens again", key: "⌘ 2", active: false, action: talk)
                     .keyboardShortcut("2", modifiers: .command)
                 row(icon: "cpu", title: "Do it for me", subtitle: "Agent: Freefall does the clicking, asks before anything risky", key: "⌘ 3", active: false, action: agent)
                     .keyboardShortcut("3", modifiers: .command)
