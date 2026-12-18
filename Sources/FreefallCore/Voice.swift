@@ -166,5 +166,7 @@ public final class Speaker: NSObject, @unchecked Sendable, SpeechOutput {
 
     public func stop() { if synth.isSpeaking { synth.stopSpeaking(at: .immediate) } }
 
+    public var isSpeaking: Bool { synth.isSpeaking }
+
     public func enqueue(_ sentence: String) { enqueue(sentence, voice: "") }
 }

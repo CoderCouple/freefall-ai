@@ -21,10 +21,13 @@ final class AgentOrb: NSObject {
         @Published var caption = ""
         @Published var step = ""          // "2/3", empty for single answers
         @Published var captionOnLeft = false
+        @Published var speaking = false
     }
 
     let model = Model()
     var onClick: (() -> Void)?
+    /// Whether Freefall's voice is audible right now; polled each frame.
+    var isSpeaking: () -> Bool = { false }
 
     private var panel: NSPanel!
     private var timer: Timer?
@@ -181,6 +184,8 @@ final class AgentOrb: NSObject {
         model.facing += d * 0.15
 
         if let until = captionUntil, now > until { model.caption = ""; captionUntil = nil }
+        let speaking = isSpeaking()
+        if speaking != model.speaking { model.speaking = speaking }
 
         let bob = (reduceMotion || model.dragging) ? 0 : sin(now.timeIntervalSinceReferenceDate * 1.6) * 3
         let f = panel.frame
@@ -317,49 +322,144 @@ struct OrbView: View {
     @ObservedObject var model: AgentOrb.Model
     @ObservedObject var activity: Activity
 
+    /// One look per state, most urgent first.
+    enum Look: Equatable { case idle, listening, thinking, speaking, guiding, needsYou }
+
+    private var look: Look {
+        switch activity.state {
+        case .listening: return .listening
+        case .thinking: return .thinking
+        case .error: return .needsYou
+        default:
+            if model.speaking { return .speaking }
+            if model.guiding || { if case .guiding = activity.state { return true }; return false }() { return .guiding }
+            return .idle
+        }
+    }
+
+    private var word: String {
+        switch look {
+        case .idle: return ""
+        case .listening: return "LISTENING"
+        case .thinking: return "THINKING"
+        case .speaking: return "SPEAKING"
+        case .guiding: return model.step.isEmpty ? "GUIDING" : "GUIDING \(model.step)"
+        case .needsYou: return "NEEDS YOU"
+        }
+    }
+
+    private let peri = Color(Brand.periwinkle)
+    private let red = Color(NSColor(hex: 0xF87171))
+    private let amber = Color(NSColor(hex: 0xFBBF24))
+    private let size = AgentOrb.size
+
     var body: some View {
         TimelineView(.animation) { t in
             let time = t.date.timeIntervalSinceReferenceDate
-            let state = activity.state
-            let glow: Color = state == .error ? Color(NSColor(hex: 0xFBBF24)) : Color(Brand.periwinkle)
-            let active = state != .idle
-            let breathe = 1 + 0.03 * sin(time * 2)
-            let pulse = state == .listening ? 1 + 0.08 * max(0.2, activity.level) : 1
+            let look = self.look
+            let accent: Color = look == .listening ? red : look == .needsYou ? amber : peri
 
             ZStack {
-                // Soft halo: faint while idle, bright while it's doing something.
-                // The window leaves pad/2 on each side, so this blur fades to nothing before the edge.
-                Circle().fill(glow.opacity(active || model.guiding ? 0.35 : 0.12)).blur(radius: 8)
-                    .frame(width: AgentOrb.size, height: AgentOrb.size)
+                // Halo: faint at rest, brighter when doing something.
+                Circle().fill(accent.opacity(look == .idle ? 0.10 : 0.32)).blur(radius: 8)
+                    .frame(width: size, height: size)
+
+                // Speaking: three rings rippling outward, staggered.
+                if look == .speaking {
+                    ForEach(0..<3, id: \.self) { i in
+                        let phase = (time * 0.9 + Double(i) / 3).truncatingRemainder(dividingBy: 1)
+                        Circle().stroke(peri.opacity(0.55 * (1 - phase)), lineWidth: 1.5)
+                            .frame(width: size, height: size)
+                            .scaleEffect(1 + phase * 0.32)
+                    }
+                }
+
+                // The disc.
                 Circle()
                     .fill(RadialGradient(colors: [Color(NSColor(hex: 0x1D2340)), Color(Brand.obsidian)],
-                                         center: .init(x: 0.5, y: 0.3), startRadius: 2, endRadius: AgentOrb.size * 0.7))
-                    .overlay(Circle().stroke(active ? glow : Color(NSColor(hex: 0x30343E)), lineWidth: active ? 1.5 : 1))
-                    .frame(width: AgentOrb.size, height: AgentOrb.size)
+                                         center: .init(x: 0.5, y: 0.3), startRadius: 2, endRadius: size * 0.7))
+                    .frame(width: size, height: size)
                     .shadow(color: .black.opacity(0.4), radius: 6, y: 3)
+
+                rim(look: look, accent: accent, time: time)
+
+                // The mark: falling chevrons while thinking, otherwise the logo turned toward its focus.
                 Group {
-                    if state == .thinking {
+                    if look == .thinking {
                         MarkSteps(lit: Int(time * 6) % 3)
                     } else {
-                        MarkShape().fill(Color(Brand.periwinkle))
+                        MarkShape().fill(peri.opacity(look == .idle ? 0.85 : 1))
                     }
                 }
                 .frame(width: 26, height: 30)
                 .rotationEffect(.radians(Double(model.facing)))
-                if state == .listening {
-                    Circle().fill(Color(NSColor(hex: 0xF87171))).frame(width: 9, height: 9)
+                .offset(y: look == .speaking ? CGFloat(sin(time * 9)) * 1.5 : 0)
+
+                // Badges.
+                if look == .listening {
+                    Circle().fill(red).frame(width: 10, height: 10)
+                        .overlay(Image(systemName: "mic.fill").font(.system(size: 5.5, weight: .bold)).foregroundColor(.white))
                         .overlay(Circle().stroke(Color(Brand.obsidian), lineWidth: 2))
-                        .offset(x: AgentOrb.size * 0.33, y: -AgentOrb.size * 0.33)
+                        .offset(x: size * 0.33, y: -size * 0.33)
+                }
+                if look == .needsYou {
+                    Circle().fill(amber).frame(width: 12, height: 12)
+                        .overlay(Text("!").font(.system(size: 9, weight: .heavy)).foregroundColor(Color(Brand.obsidian)))
+                        .overlay(Circle().stroke(Color(Brand.obsidian), lineWidth: 2))
+                        .offset(x: size * 0.33, y: -size * 0.33)
+                }
+
+                // The state in words, under the orb, so it never relies on colour alone.
+                if !word.isEmpty {
+                    Text(word)
+                        .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                        .tracking(0.8)
+                        .foregroundColor(accent)
+                        .padding(.horizontal, 5).frame(height: 13)
+                        .background(Capsule().fill(Color(Brand.obsidian).opacity(0.9)))
+                        .offset(y: size / 2 + 9)
                 }
             }
-            .scaleEffect((model.hovered ? 1.08 : breathe) * pulse)
+            .scaleEffect(scale(look: look, time: time))
             .animation(.easeOut(duration: 0.15), value: model.hovered)
-            .frame(width: AgentOrb.size + AgentOrb.pad, height: AgentOrb.size + AgentOrb.pad)
-            .help(model.hovered ? "Freefall — click to ask, drag to move, right-click for options" : "")
+            .animation(.easeOut(duration: 0.2), value: look)
+            .frame(width: size + AgentOrb.pad, height: size + AgentOrb.pad)
+            .help("Freefall — click to ask, drag to move, right-click for options")
+        }
+    }
+
+    @ViewBuilder private func rim(look: Look, accent: Color, time: Double) -> some View {
+        switch look {
+        case .idle:
+            Circle().stroke(Color(NSColor(hex: 0x30343E)), lineWidth: 1).frame(width: size, height: size)
+        case .listening:
+            // Thickens and glows with your voice.
+            let l = max(0.15, activity.level)
+            Circle().stroke(red.opacity(0.5 + 0.5 * l), lineWidth: 1.5 + 3 * l)
+                .frame(width: size, height: size)
+                .shadow(color: red.opacity(0.6 * l), radius: 6 * l)
+        case .thinking:
+            Circle().stroke(Color(NSColor(hex: 0x30343E)), lineWidth: 1.5).frame(width: size, height: size)
+            Circle().trim(from: 0, to: 0.28)
+                .stroke(peri, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                .frame(width: size, height: size)
+                .rotationEffect(.degrees(time * 300))
+        case .speaking, .guiding:
+            Circle().stroke(peri, lineWidth: 1.5).frame(width: size, height: size)
+        case .needsYou:
+            Circle().stroke(amber, lineWidth: 2).frame(width: size, height: size)
+        }
+    }
+
+    private func scale(look: Look, time: Double) -> CGFloat {
+        if model.hovered { return 1.08 }
+        switch look {
+        case .idle: return 1 + 0.03 * sin(time * 1.6)
+        case .listening: return 1 + 0.06 * max(0.1, activity.level)
+        default: return 1
         }
     }
 }
-
 
 /// The step instruction beside the orb: "2/3 · Choose Copy Link".
 struct OrbCaption: View {

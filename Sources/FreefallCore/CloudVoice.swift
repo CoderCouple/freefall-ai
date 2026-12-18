@@ -32,6 +32,11 @@ public final class VoiceChain: SpeechOutput {
     private var worker: Task<Void, Never>?
     private var generation = 0
     private var resting: [String: Date] = [:]
+    /// Buffers scheduled but not yet played: > 0 means audio is coming out right now.
+    private var pending = 0
+
+    /// True while Freefall's voice is audible (neural or system voice).
+    public var isSpeaking: Bool { pending > 0 || fallback.isSpeaking }
 
     public init(providers: [VoiceProvider], fallback: Speaker) {
         self.providers = providers
@@ -50,6 +55,7 @@ public final class VoiceChain: SpeechOutput {
         queue.removeAll()
         worker?.cancel(); worker = nil
         player.stop()
+        pending = 0
         fallback.stop()
     }
 
@@ -106,7 +112,14 @@ public final class VoiceChain: SpeechOutput {
             let s = raw.bindMemory(to: Int16.self)
             for i in 0..<frames { out[i] = Float(Int16(littleEndian: s[i])) / 32768 }
         }
-        player.scheduleBuffer(buf)
+        pending += 1
+        let gen = generation
+        player.scheduleBuffer(buf) { [weak self] in
+            Task { @MainActor in
+                guard let self, self.generation == gen, self.pending > 0 else { return }
+                self.pending -= 1
+            }
+        }
     }
 }
 

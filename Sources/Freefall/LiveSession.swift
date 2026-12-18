@@ -58,6 +58,10 @@ final class LiveSession {
         }
         // The floating agent is the hand: it flies to each step, and says it when it arrives.
         companion.handEnabled = { AgentOrb.shared.enabled }
+        AgentOrb.shared.isSpeaking = { [weak self] in
+            guard let self else { return false }
+            return self.chain?.voice.isSpeaking ?? self.speaker.isSpeaking
+        }
         companion.handPosition = { AgentOrb.shared.centerCG }
         companion.onStep = { [weak self] t, i, n in
             guard let self else { return }
@@ -262,6 +266,23 @@ final class LiveSession {
         activity.set(.answering, message)
         activity.settle(after: 1.5)
         fadeCaption(after: 1.5)
+    }
+
+    /// `--demo-states`: cycles the orb and island through every state, with real speech.
+    func demoStates() {
+        Task { @MainActor in
+            func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+            activity.set(.idle, ""); await wait(2)
+            activity.set(.listening, "where is the share button")
+            for i in 0..<25 { activity.level = CGFloat(abs(sin(Double(i) * 0.7))) * 0.8; await wait(0.1) }
+            activity.level = 0
+            activity.set(.thinking, "Looking…"); await wait(2.5)
+            activity.set(.answering, "This is how I sound when I'm speaking.")
+            voice.enqueue("This is how I sound when I'm speaking.")
+            await wait(3.5)
+            activity.set(.error, "Example: something needs your attention."); await wait(2.5)
+            activity.set(.idle, "")
+        }
     }
 
     /// `--demo-guide`: a three-step walkthrough over real buttons in the front app, showing
