@@ -34,7 +34,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Paired iPhones can ask and stop; their commands go through the same session.
         PhoneBridge.shared.onAsk = { [weak self] text in self?.session.ask(text) }
         PhoneBridge.shared.onStop = { [weak self] in self?.session.interrupt() }
-        Task { await PhoneBridge.shared.start() }
+        Task {
+            await PhoneBridge.shared.start()
+            if CommandLine.arguments.contains("--pair") { PairWindow.show(copyLink: true) }
+        }
 
         // The guide asks for each permission with an explanation, instead of a burst of system prompts.
         if Onboarding.isNeeded { Onboarding.show() }

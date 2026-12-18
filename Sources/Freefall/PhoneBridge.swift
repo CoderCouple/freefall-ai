@@ -112,7 +112,9 @@ final class PhoneBridge: ObservableObject {
 enum PairWindow {
     @MainActor private static var window: NSWindow?
 
-    @MainActor static func show() {
+    /// `copyLink` is for development (`--pair`): it puts the link on the clipboard so a
+    /// simulator can be paired from the command line.
+    @MainActor static func show(copyLink: Bool = false) {
         if window == nil {
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 560),
                              styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
@@ -124,7 +126,13 @@ enum PairWindow {
             window = w
         }
         window?.showInFront()
-        Task { await PhoneBridge.shared.beginPairing() }
+        Task {
+            await PhoneBridge.shared.beginPairing()
+            if copyLink, let url = PhoneBridge.shared.pairing?.url {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(url, forType: .string)
+            }
+        }
     }
 }
 
