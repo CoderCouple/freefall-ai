@@ -18,6 +18,6 @@ public enum Log {
 
     public static func timing(_ stage: String, since start: Date) {
         let ms = Int(Date().timeIntervalSince(start) * 1000)
-        logger.info("\(stage, privacy: .public): \(ms) ms")
+        logger.notice("\(stage, privacy: .public): \(ms) ms")
     }
 }
