@@ -14,6 +14,11 @@ public final class Settings: ObservableObject {
 
     public static let defaultModel = "claude-opus-5-5"
 
+    public enum AnswerSource: String { case claude, local }
+    /// Claude in the cloud, or a vision model on this Mac through Ollama.
+    @Published public var answerSource: AnswerSource { didSet { defaults.set(answerSource.rawValue, forKey: "answerSource") } }
+    @Published public var localModel: String { didSet { defaults.set(localModel, forKey: "localModel") } }
+
     private init() {
         model = defaults.string(forKey: "model") ?? Settings.defaultModel
         effort = defaults.string(forKey: "effort") ?? "low"
@@ -21,6 +26,8 @@ public final class Settings: ObservableObject {
         voiceIdentifier = defaults.string(forKey: "voiceIdentifier") ?? ""
         elevenLabsVoiceID = defaults.string(forKey: "elevenLabsVoiceID") ?? ""
         kokoroVoice = defaults.string(forKey: "kokoroVoice") ?? "bm_daniel"
+        answerSource = AnswerSource(rawValue: defaults.string(forKey: "answerSource") ?? "") ?? .claude
+        localModel = defaults.string(forKey: "localModel") ?? "qwen3-vl:8b"
     }
 
     /// ElevenLabs key for the natural cloud voice; nil means use the Mac's own voice.

@@ -90,10 +90,14 @@ final class LiveSession {
         prefetch?.task.cancel()
         prefetch = (Task { try await ScreenReader.capture() }, Date())
         if settings.speakReplies { voice.warmUp() }
-        if let key = settings.apiKey {
-            let m = ClaudeAssistant(apiKey: key, model: settings.model, effort: settings.effort)
-            Task.detached(priority: .userInitiated) { await m.warmUp() }
-        }
+        if let m = currentModel() { Task.detached(priority: .userInitiated) { await m.warmUp() } }
+    }
+
+    /// Where answers come from: the model on this Mac, or Claude. Nil if Claude is chosen but has no key.
+    private func currentModel() -> AssistantModel? {
+        if settings.answerSource == .local { return OllamaAssistant(model: settings.localModel) }
+        guard let key = settings.apiKey else { return nil }
+        return ClaudeAssistant(apiKey: key, model: settings.model, effort: settings.effort)
     }
 
     /// The prefetched screen if it is recent, otherwise a fresh one.
@@ -165,8 +169,7 @@ final class LiveSession {
     func ask(_ question: String) {
         work?.cancel()
         if let command = QuickCommand.match(question), run(command) { return }
-        guard let key = settings.apiKey else { show(AssistantError.noKey); SettingsWindow.show(); return }
-        let model = ClaudeAssistant(apiKey: key, model: settings.model, effort: settings.effort)
+        guard let model = currentModel() else { show(AssistantError.noKey); SettingsWindow.show(); return }
         companion.setMood(.thinking, caption: question)
         activity.set(.thinking, question)
         work = Task { [weak self] in

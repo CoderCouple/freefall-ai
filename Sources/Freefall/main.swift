@@ -9,7 +9,12 @@ if let i = CommandLine.arguments.firstIndex(of: "--ask"), i + 1 < CommandLine.ar
 }
 
 MainActor.assumeIsolated {
-    let app = NSApplication.shared
+    if let i = CommandLine.arguments.firstIndex(of: "--local-test"), i + 1 < CommandLine.arguments.count {
+    // Runs one question through the local model against an image file, with a few fake elements.
+    exit(SelfTest.localTest(imagePath: CommandLine.arguments[i + 1]))
+}
+
+let app = NSApplication.shared
     app.setActivationPolicy(.accessory)
     let delegate = AppDelegate()
     app.delegate = delegate

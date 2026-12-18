@@ -102,6 +102,43 @@ enum SelfTest {
         return failures == 0 ? 0 : 1
     }
 
+    /// `Freefall --local-test image.png`: the local model, end to end, with timings.
+    static func localTest(imagePath: String) -> Int32 {
+        guard let img = NSImage(contentsOfFile: imagePath), let tiff = img.tiffRepresentation,
+              let jpeg = NSBitmapImageRep(data: tiff)?.representation(using: .jpeg, properties: [.compressionFactor: 0.75]),
+              let rep = NSBitmapImageRep(data: tiff) else { print("can't read \(imagePath)"); return 1 }
+        let size = CGSize(width: rep.pixelsWide, height: rep.pixelsHigh)
+        let screen = ScreenContext(displayBounds: CGRect(origin: .zero, size: size), jpeg: jpeg, imageSize: size,
+            elements: [
+                ScreenElement(id: "e1", role: "button", label: "Stop", frame: CGRect(x: size.width * 0.1, y: size.height * 0.82, width: size.width * 0.8, height: 60)),
+                ScreenElement(id: "e2", role: "textfield", label: "Ask Freefall", frame: CGRect(x: size.width * 0.1, y: size.height * 0.74, width: size.width * 0.8, height: 50)),
+                ScreenElement(id: "e3", role: "tab", label: "Approvals", frame: CGRect(x: size.width * 0.42, y: size.height * 0.92, width: 120, height: 50)),
+            ], appName: "Freefall Remote", windowTitle: "", mouse: CGPoint(x: size.width / 2, y: size.height / 2))
+        let model = OllamaAssistant(model: Settings.shared.localModel)
+        let sem = DispatchSemaphore(value: 0)
+        var code: Int32 = 0
+        Task {
+            await model.warmUp()
+            for question in ["where do I stop it?", "how do I see pending approvals?"] {
+                let t0 = Date()
+                func ms() -> String { "\(Int(Date().timeIntervalSince(t0) * 1000)) ms" }
+                print("Q: \(question)")
+                do {
+                    for try await e in model.stream(question, screen: screen, recent: []) {
+                        switch e {
+                        case .pointer(let p): print("  [\(ms())] point: \(p.label) → \(p.element ?? "pixel")")
+                        case .sentence(let s): print("  [\(ms())] say: \(s)")
+                        case .done: print("  [\(ms())] done")
+                        }
+                    }
+                } catch { print("  error: \(error.localizedDescription)"); code = 1 }
+            }
+            sem.signal()
+        }
+        sem.wait()
+        return code
+    }
+
     /// `Freefall --ask "question"`: real screenshot, real model call, printed answer.
     static func ask(_ question: String) -> Int32 {
         guard let key = Settings.shared.apiKey else { print("No API key (Keychain or ANTHROPIC_API_KEY)."); return 1 }

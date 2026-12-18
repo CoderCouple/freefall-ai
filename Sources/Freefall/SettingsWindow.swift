@@ -20,6 +20,19 @@ struct SettingsView: View {
                 .font(.system(size: 26, weight: .heavy))
             Text("See. Understand. Act.").font(.system(size: 13)).foregroundColor(Color(Brand.slate))
 
+            group("Answers from") {
+                Picker("", selection: $settings.answerSource) {
+                    Text("Claude (cloud)").tag(Settings.AnswerSource.claude)
+                    Text("On this Mac (Ollama)").tag(Settings.AnswerSource.local)
+                }
+                .pickerStyle(.segmented).labelsHidden()
+                if settings.answerSource == .local {
+                    TextField("Ollama vision model", text: $settings.localModel).textFieldStyle(.roundedBorder)
+                    Text("Nothing leaves your Mac and it’s free. Needs Ollama running with a vision model (ollama pull qwen3-vl:8b). Less precise than Claude at pointing.")
+                        .font(.system(size: 11)).foregroundColor(Color(Brand.slate)).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
             group("Anthropic API key") {
                 HStack {
                     SecureField(settings.apiKey == nil ? "sk-ant-…" : "Saved in your Keychain", text: $form.key)

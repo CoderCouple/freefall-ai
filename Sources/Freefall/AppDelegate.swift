@@ -30,6 +30,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Local neural voice: start the Kokoro server (if installed) and load the model now,
         // so the first reply doesn't wait for it.
         Task { await KokoroServer.shared.startIfInstalled() }
+        // Load the local answer model now if it's the chosen one (~20 s the first time).
+        if Settings.shared.answerSource == .local {
+            Task.detached { await OllamaAssistant(model: Settings.shared.localModel).warmUp() }
+        }
 
         // The command bar: ⌥Space, or ⌃Space when another app owns ⌥Space.
         CommandBar.shared.onAsk = { [weak self] q in self?.session.ask(q) }
