@@ -30,7 +30,7 @@ enum SelfTest {
         print("\n== Prompt ==")
         let text = Prompt.userText("where is share?", screen: screen, recent: [Exchange(question: "hi", answer: "Hello.")])
         check("lists elements with image positions", text.contains("e1 button \"Share\" at 1382,56"), text)
-        check("includes recent exchange", text.contains("User: hi\nFreefall: Hello."))
+        check("includes related past turns", text.contains("Related past conversations") && text.contains("- User: hi → Freefall: Hello."))
         check("question comes last", text.hasSuffix("User: where is share?"))
         check("schema is valid JSON", (try? JSONSerialization.jsonObject(with: Data(Prompt.schemaJSON.utf8))) != nil)
         check("schema puts points before speech", Prompt.schemaJSON.range(of: "\"points\"")!.lowerBound < Prompt.schemaJSON.range(of: "\"speech\"")!.lowerBound)
@@ -184,6 +184,22 @@ enum SelfTest {
         check("cmd: recall", MemoryCommand.match("What do you remember about me?") == .recall)
         check("cmd: normal question isn't memory", MemoryCommand.match("where is the share button?") == nil)
 
+        print("\n== History search ==")
+        let histURL = FileManager.default.temporaryDirectory.appendingPathComponent("freefall-hist-\(UUID().uuidString).sqlite")
+        let hist = TranscriptStore(url: histURL)
+        let now = Date()
+        hist.add(mode: "agent", request: "file the Acme invoice", outcome: "Moved invoice.pdf to Documents/Finance", at: now.addingTimeInterval(-3 * 86_400))
+        hist.add(mode: "guide", request: "where is dark mode", outcome: "System Settings › Appearance", at: now.addingTimeInterval(-60))
+        hist.add(mode: "guide", request: "my password is hunter2", outcome: "ok", at: now)
+        check("history: finds by keyword", hist.search("invoice").first?.request == "file the Acme invoice")
+        check("history: prefix match", hist.search("invoi").count == 1)
+        check("history: date window", hist.search("invoice", since: now.addingTimeInterval(-86_400)).isEmpty)
+        check("history: secrets are masked", hist.search("hunter2").isEmpty && hist.search("").contains { $0.request == "[redacted]" })
+        check("history: FTS syntax in a query is harmless", hist.search("invoice\" OR 1=1 --").count <= 1)
+        check("history: question about the past is spotted", HistoryQuery.detect("what did I ask about invoices last week?") != nil)
+        check("history: ordinary question isn't", HistoryQuery.detect("where is the share button?") == nil)
+        try? FileManager.default.removeItem(at: histURL)
+
         print("\n== Brand ==")
         check("chevron tip is centred at the bottom", Brand.chevron(width: 20, thickness: 5).boundingBox == CGRect(x: 0, y: 0, width: 20, height: 15))
 
@@ -220,6 +236,7 @@ enum SelfTest {
                     case .done(_, let s): print("turn \(turn) [\(ms) ms]: done — \(s)")
                     case .askUser(_, let q): print("turn \(turn) [\(ms) ms]: asks — \(q)")
                     case .text(let t): print("turn \(turn) [\(ms) ms]: text — \(t)")
+                    case .searchHistory(_, let q): print("turn \(turn) [\(ms) ms]: searches history — \(q)")
                     case .invalid(_, let r): print("turn \(turn) [\(ms) ms]: invalid — \(r)"); code = 1
                     }
                     if case .act = step { continue } else { break }

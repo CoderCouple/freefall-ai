@@ -24,8 +24,10 @@ let package = Package(
             name: "FFVoice", dependencies: ["FFKit"], path: "Sources/FFVoice",
             linkerSettings: [.linkedFramework("AVFoundation"), .linkedFramework("Speech")]
         ),
+        // Searchable conversation history (SQLite FTS5 from macOS).
+        .target(name: "FFMemory", dependencies: ["FFKit"], path: "Sources/FFMemory", linkerSettings: [.linkedLibrary("sqlite3")]),
         // The umbrella the app imports.
-        .target(name: "FreefallCore", dependencies: ["FFKit", "FFPerception", "FFModels", "FFVoice"], path: "Sources/FreefallCore"),
+        .target(name: "FreefallCore", dependencies: ["FFKit", "FFPerception", "FFModels", "FFVoice", "FFMemory"], path: "Sources/FreefallCore"),
         .executableTarget(
             name: "Freefall",
             dependencies: ["FreefallCore", "FFBridge"],

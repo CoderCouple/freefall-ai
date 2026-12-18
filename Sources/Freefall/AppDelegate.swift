@@ -14,6 +14,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ note: Notification) {
         installEditMenu()
+        // Every turn also goes into the searchable history (unless history is off).
+        Conversation.shared.onAdd = { mode, request, outcome in
+            TranscriptStore.shared.add(mode: mode.rawValue, request: request, outcome: outcome)
+        }
+        TranscriptStore.shared.prune()
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.image = Brand.menuBarIcon()
         let menu = NSMenu()
@@ -139,6 +144,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let orbItem = item("Show Floating Agent", #selector(toggleOrb))
         orbItem.state = AgentOrb.shared.enabled ? .on : .off
         menu.addItem(orbItem)
+        menu.addItem(item("Search History…", #selector(openHistory)))
         menu.addItem(item("Setup Guide…", #selector(openGuide)))
         menu.addItem(item("Settings…", #selector(openSettings), key: ","))
         menu.addItem(.separator())
@@ -159,6 +165,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func toggleOrb() { AgentOrb.shared.enabled.toggle() }
     @objc private func toggleLive() { session.toggleLive() }
     @objc private func newConversation() { Conversation.shared.clear() }
+    @objc private func openHistory() { HistoryWindow.show() }
     @objc private func openPermission(_ sender: NSMenuItem) {
         if let url = sender.representedObject as? URL { NSWorkspace.shared.open(url) }
     }

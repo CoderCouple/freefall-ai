@@ -327,7 +327,14 @@ final class LiveSession {
                 t0 = Date()
                 var pointed = false
                 var answer: Answer?
-                for try await event in model.stream(question, screen: screen, recent: []) {
+                // A question about the past ("what did I ask about invoices last week?") searches history first.
+                var related: [Exchange] = []
+                if let past = HistoryQuery.detect(question) {
+                    related = TranscriptStore.shared.search(question, since: past.since, limit: 5).map {
+                        Exchange(question: $0.request, answer: String($0.outcome.prefix(300)) + " (" + RelativeDateTimeFormatter().localizedString(for: $0.at, relativeTo: Date()) + ")")
+                    }
+                }
+                for try await event in model.stream(question, screen: screen, recent: related) {
                     if Task.isCancelled { return }
                     switch event {
                     case .pointer(let p):

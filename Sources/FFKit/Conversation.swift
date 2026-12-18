@@ -20,6 +20,8 @@ public final class Conversation: @unchecked Sendable {
     public static let keep = 10
 
     private var turns: [Turn] = []
+    /// Called after every turn (the app records it in the searchable history).
+    public var onAdd: ((Mode, String, String) -> Void)?
     private let lock = NSLock()
 
     public init() {}
@@ -30,6 +32,7 @@ public final class Conversation: @unchecked Sendable {
             turns.append(Turn(mode: mode, request: request, outcome: String(outcome.prefix(600)), at: now))
             if turns.count > Self.keep { turns.removeFirst(turns.count - Self.keep) }
         }
+        onAdd?(mode, request, outcome)
     }
 
     public func recent(now: Date = Date()) -> [Turn] {

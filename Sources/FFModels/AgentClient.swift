@@ -19,6 +19,8 @@ public final class AgentClient: AgentBrain, @unchecked Sendable {
         case text(String)
         /// A tool call that didn't parse; it is answered with an error so the model can retry.
         case invalid(id: String, reason: String)
+        /// Look something up in the user's past conversations.
+        case searchHistory(id: String, query: String)
     }
 
     let apiKey: String
@@ -74,6 +76,9 @@ public final class AgentClient: AgentBrain, @unchecked Sendable {
         ["name": "done",
          "description": "Finish: the task is complete or can't be done.",
          "input_schema": ["type": "object", "properties": ["summary": ["type": "string"]], "required": ["summary"]]],
+        ["name": "search_history",
+         "description": "Search the user's past conversations with Freefall by keywords, when the task refers to something done or said before.",
+         "input_schema": ["type": "object", "properties": ["query": ["type": "string"]], "required": ["query"]]],
         ["name": "ask_user",
          "description": "Ask the user one question and stop.",
          "input_schema": ["type": "object", "properties": ["question": ["type": "string"]], "required": ["question"]]],
@@ -166,6 +171,7 @@ public final class AgentClient: AgentBrain, @unchecked Sendable {
             return .act(id: id, action: action, note: (input["note"] as? String) ?? action.summary)
         case "done": return .done(id: id, summary: (input["summary"] as? String) ?? "Done.")
         case "ask_user": return .askUser(id: id, question: (input["question"] as? String) ?? "Can you tell me more?")
+        case "search_history": return .searchHistory(id: id, query: (input["query"] as? String) ?? "")
         default: return .invalid(id: id, reason: "Unknown tool \(name).")
         }
     }

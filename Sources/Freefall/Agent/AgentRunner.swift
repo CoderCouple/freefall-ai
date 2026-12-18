@@ -156,6 +156,11 @@ final class AgentRunner: ObservableObject {
                 case .askUser(_, let question):
                     finish(question, asking: true)
                     return
+                case .searchHistory(let id, let query):
+                    Activity.shared.set(.thinking, "Searching history for “\(query)”…")
+                    let hits = TranscriptStore.shared.search(query, limit: 5)
+                    client.report(toolUseID: id, result: TranscriptStore.promptText(hits) ?? "No past conversations match “\(query)”.", isError: false, screen: nil)
+                    continue
                 case .invalid(let id, let reason):
                     client.report(toolUseID: id, result: "error: \(reason)", isError: true, screen: screen)
                     continue
