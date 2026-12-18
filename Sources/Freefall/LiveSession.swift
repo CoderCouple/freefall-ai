@@ -25,7 +25,10 @@ final class LiveSession {
     private let hotkey = Hotkey()
     private let settings = Settings.shared
     private let activity = Activity.shared
-    private lazy var prompt = PromptPanel { [weak self] text in self?.ask(text) }
+    /// Hands-free listening (from the command bar): ends on its own after a pause.
+    private var handsFree = false
+    private var lastSound = Date()
+    private var heardSomething = false
 
     private var work: Task<Void, Never>?
     /// Screen read started the moment the key goes down, so it is ready when the question is.
@@ -37,7 +40,16 @@ final class LiveSession {
 
     init(companion: Companion) {
         self.companion = companion
-        listener.onLevel = { [weak self] l in Task { @MainActor in self?.companion.setLevel(l); self?.activity.level = CGFloat(l) } }
+        listener.onLevel = { [weak self] l in Task { @MainActor in
+            guard let self else { return }
+            self.companion.setLevel(l); self.activity.level = CGFloat(l)
+            if l > 0.08 { self.lastSound = Date(); self.heardSomething = true }
+            // Hands-free: 1.2 s of quiet after speech means the question is finished.
+            if self.handsFree, self.listening, self.heardSomething, Date().timeIntervalSince(self.lastSound) > 1.2 {
+                self.handsFree = false
+                self.released(10)
+            }
+        } }
         listener.onPartial = { [weak self] t in Task { @MainActor in self?.companion.setCaption(t); self?.activity.set(.listening, t) } }
         // When a walkthrough finishes, the island goes back to idle.
         companion.onWalkthroughEnd = { [weak self] in self?.activity.settle(after: 0.5) }
@@ -50,13 +62,31 @@ final class LiveSession {
         hotkey.start()
     }
 
-    func openPrompt() {
-        startLooking()
-        prompt.show(near: ScreenReader.mouseLocation())
+    /// Tap of right ⌥: the command bar, same as ⌥Space.
+    func openPrompt() { CommandBar.shared.show() }
+
+    /// "Talk it through" in the command bar: listen without holding a key.
+    func listenHandsFree() {
+        pressed()
+        guard listening else { return }
+        handsFree = true
+        heardSomething = false
+        lastSound = Date()
+        // Give up after 8 s of silence or 30 s overall.
+        Task { [weak self] in
+            for _ in 0..<300 {
+                try? await Task.sleep(nanoseconds: 100_000_000)
+                guard let self, self.handsFree, self.listening else { return }
+                if !self.heardSomething, Date().timeIntervalSince(self.lastSound) > 8 { break }
+            }
+            guard let self, self.handsFree, self.listening else { return }
+            self.handsFree = false
+            self.released(10)
+        }
     }
 
     /// Kicks off the screenshot, the element read and the connection warm-up in parallel.
-    private func startLooking() {
+    func startLooking() {
         prefetch?.task.cancel()
         prefetch = (Task { try await ScreenReader.capture() }, Date())
         if settings.speakReplies { voice.warmUp() }
@@ -239,83 +269,6 @@ final class LiveSession {
             guard let self, self.work == current || current == nil, self.companion.mood == .idle else { return }
             self.companion.setCaption("")
         }
-    }
-}
-
-/// A small text box near the cursor for when talking isn't an option.
-@MainActor
-final class PromptPanel: NSObject, NSTextFieldDelegate {
-    private let panel: KeyablePanel
-    private let field = NSTextField()
-    private var previousApp: NSRunningApplication?
-    private let onSubmit: (String) -> Void
-
-    init(onSubmit: @escaping (String) -> Void) {
-        self.onSubmit = onSubmit
-        panel = KeyablePanel(contentRect: NSRect(x: 0, y: 0, width: 380, height: 44),
-                        styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        super.init()
-        panel.isFloatingPanel = true
-        panel.level = .floating
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-
-        let bg = NSView(frame: panel.contentRect(forFrameRect: panel.frame))
-        bg.wantsLayer = true
-        bg.layer?.backgroundColor = Brand.obsidian.cgColor
-        bg.layer?.cornerRadius = 12
-        bg.layer?.borderWidth = 1
-        bg.layer?.borderColor = Brand.periwinkle.withAlphaComponent(0.45).cgColor
-
-        field.frame = NSRect(x: 14, y: 11, width: 352, height: 22)
-        field.isBordered = false
-        field.drawsBackground = false
-        field.focusRingType = .none
-        field.font = Brand.font(14)
-        field.textColor = Brand.frost
-        field.placeholderAttributedString = NSAttributedString(string: "Ask about anything on screen…",
-                                                               attributes: [.foregroundColor: Brand.slate, .font: Brand.font(14)])
-        field.delegate = self
-        bg.addSubview(field)
-        panel.contentView = bg
-    }
-
-    /// `p` is in global top-left coordinates.
-    func show(near p: CGPoint) {
-        let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
-        var origin = NSPoint(x: p.x + 24, y: primaryHeight - p.y - 70)
-        if let s = NSScreen.screens.first(where: { NSMouseInRect(NSPoint(x: p.x, y: primaryHeight - p.y), $0.frame, false) }) {
-            origin.x = min(origin.x, s.visibleFrame.maxX - panel.frame.width - 8)
-            origin.y = max(origin.y, s.visibleFrame.minY + 8)
-        }
-        panel.setFrameOrigin(origin)
-        field.stringValue = ""
-        previousApp = NSWorkspace.shared.frontmostApplication
-        if #available(macOS 14.0, *) { NSApp.activate() } else { NSApp.activate(ignoringOtherApps: true) }
-        panel.orderFrontRegardless()
-        panel.makeKeyAndOrderFront(nil)
-        panel.makeFirstResponder(field)
-    }
-
-    func control(_ control: NSControl, textView: NSTextView, doCommandBy sel: Selector) -> Bool {
-        if sel == #selector(NSResponder.insertNewline(_:)) {
-            let text = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            close()
-            if !text.isEmpty { onSubmit(text) }
-            return true
-        }
-        if sel == #selector(NSResponder.cancelOperation(_:)) {
-            close(); return true
-        }
-        return false
-    }
-
-    /// Hand focus back to the app the user was in (not NSApp.hide, which would hide the companion too).
-    private func close() {
-        panel.orderOut(nil)
-        previousApp?.activate()
     }
 }
 

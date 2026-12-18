@@ -72,7 +72,9 @@ final class Companion {
         caption = t.label
         // Land just above the target so the chevron's tip touches it.
         let landing = CGPoint(x: t.point.x, y: (t.frame?.minY ?? t.point.y - 10) - 6 - CompanionView.size.height / 2)
-        flight = (position, landing, CACurrentMediaTime(), 0.55)
+        // 200–500 ms depending on distance (spec), so short hops feel snappy and long ones readable.
+        let distance = hypot(landing.x - position.x, landing.y - position.y)
+        flight = (position, landing, CACurrentMediaTime(), min(0.5, max(0.2, Double(distance) / 1600)))
         stepStarted = CACurrentMediaTime()
         mouseAtPoint = mouse()
     }
@@ -91,7 +93,12 @@ final class Companion {
                 // A gentle arc, like something dropping in rather than sliding.
                 let mid = CGPoint(x: (f.from.x + f.to.x) / 2, y: min(f.from.y, f.to.y) - 60)
                 position = quad(f.from, mid, f.to, CGFloat(e))
-                if k >= 1 { flight = nil }
+                if k >= 1 {
+                    flight = nil
+                    // Landed: one ripple around the target, the "here it is" moment.
+                    let r = t.frame ?? CGRect(x: t.point.x - 14, y: t.point.y - 14, width: 28, height: 28)
+                    for w in windows { w.view.ripple(around: r, screenFrame: w.globalFrame) }
+                }
             }
             let hold = max(2.8, Double(t.label.count) * 0.09)
             let movedAway = hypot(m.x - mouseAtPoint.x, m.y - mouseAtPoint.y) > 240
@@ -178,6 +185,8 @@ final class CompanionView: NSView {
     private let ring = CAShapeLayer()
     private let bubble = CALayer()
     private let text = CATextLayer()
+    private let nameTag = CALayer()
+    private let tagText = CATextLayer()
 
     override var isFlipped: Bool { true }
 
@@ -188,6 +197,10 @@ final class CompanionView: NSView {
         chevron.path = Brand.chevron(width: Self.size.width, thickness: 5)
         chevron.bounds = CGRect(origin: .zero, size: Self.size)
         chevron.fillColor = Brand.periwinkle.cgColor
+        // White outline so it reads on light pages, dark pages and photos alike.
+        chevron.strokeColor = NSColor.white.cgColor
+        chevron.lineWidth = 1.5
+        chevron.lineJoin = .round
         chevron.shadowColor = Brand.periwinkle.cgColor
         chevron.shadowOpacity = 0.7
         chevron.shadowRadius = 6
@@ -208,10 +221,44 @@ final class CompanionView: NSView {
         text.contentsScale = NSScreen.main?.backingScaleFactor ?? 2
         bubble.addSublayer(text)
 
-        [ring, bubble, chevron].forEach { layer?.addSublayer($0) }
+        // The "freefall" name tag that rides beside the chevron while idle.
+        nameTag.backgroundColor = Brand.periwinkle.cgColor
+        nameTag.cornerRadius = 6
+        tagText.string = "freefall"
+        tagText.font = Brand.font(11, weight: .medium)
+        tagText.fontSize = 11
+        tagText.foregroundColor = Brand.obsidian.cgColor
+        tagText.alignmentMode = .center
+        tagText.contentsScale = NSScreen.main?.backingScaleFactor ?? 2
+        nameTag.addSublayer(tagText)
+
+        [ring, bubble, nameTag, chevron].forEach { layer?.addSublayer($0) }
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    /// An expanding ring that fades out around a target, once.
+    func ripple(around rect: CGRect, screenFrame: CGRect) {
+        guard screenFrame.intersects(rect), !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        let lr = rect.offsetBy(dx: -screenFrame.minX, dy: -screenFrame.minY).insetBy(dx: -5, dy: -5)
+        let r = CAShapeLayer()
+        r.frame = lr
+        r.path = CGPath(roundedRect: CGRect(origin: .zero, size: lr.size), cornerWidth: min(10, lr.height / 2),
+                        cornerHeight: min(10, lr.height / 2), transform: nil)
+        r.fillColor = nil
+        r.strokeColor = Brand.periwinkle.cgColor
+        r.lineWidth = 2
+        layer?.insertSublayer(r, below: ring)
+        let grow = CABasicAnimation(keyPath: "transform.scale"); grow.fromValue = 1; grow.toValue = 1.35
+        let fade = CABasicAnimation(keyPath: "opacity"); fade.fromValue = 0.9; fade.toValue = 0
+        let g = CAAnimationGroup(); g.animations = [grow, fade]; g.duration = 0.5
+        g.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        r.opacity = 0
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { r.removeFromSuperlayer() }
+        r.add(g, forKey: "ripple")
+        CATransaction.commit()
+    }
 
     func render(_ s: State, screenFrame: CGRect) {
         CATransaction.begin()
@@ -240,6 +287,15 @@ final class CompanionView: NSView {
             ring.isHidden = false
         } else {
             ring.isHidden = true
+        }
+
+        let showTag = here && s.mood == .idle && s.caption.isEmpty
+        nameTag.isHidden = !showTag
+        if showTag {
+            let w: CGFloat = 56, h: CGFloat = 18
+            nameTag.frame = CGRect(x: local.x + 14, y: local.y + 8, width: w, height: h)
+            nameTag.opacity = 0.9
+            tagText.frame = CGRect(x: 0, y: 2, width: w, height: h - 2)
         }
 
         let showBubble = here && !s.caption.isEmpty

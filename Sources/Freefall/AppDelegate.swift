@@ -31,6 +31,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // so the first reply doesn't wait for it.
         Task { await KokoroServer.shared.startIfInstalled() }
 
+        // The command bar: ⌥Space, or ⌃Space when another app owns ⌥Space.
+        CommandBar.shared.onAsk = { [weak self] q in self?.session.ask(q) }
+        CommandBar.shared.onTalk = { [weak self] in self?.session.listenHandsFree() }
+        CommandBar.shared.onOpen = { [weak self] in self?.session.startLooking() }
+        if CommandBar.shared.installHotkey() == nil {
+            Log.voiceError("Neither ⌥Space nor ⌃Space is free; open the command bar from the menu or tap right ⌥")
+        }
+
         // Paired iPhones can ask and stop; their commands go through the same session.
         PhoneBridge.shared.onAsk = { [weak self] text in self?.session.ask(text) }
         PhoneBridge.shared.onStop = { [weak self] in self?.session.interrupt() }
@@ -80,10 +88,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // Rebuilt each time so permission status is current.
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        let hint = NSMenuItem(title: "Hold right ⌥ to talk · tap to type", action: nil, keyEquivalent: "")
+        let hint = NSMenuItem(title: "Hold right ⌥ to talk · \(CommandBar.shared.shortcutLabel) to type", action: nil, keyEquivalent: "")
         hint.isEnabled = false
         menu.addItem(hint)
-        menu.addItem(item("Type a Question…", #selector(typeQuestion)))
+        menu.addItem(item("Ask Freefall…  \(CommandBar.shared.shortcutLabel)", #selector(typeQuestion)))
         menu.addItem(.separator())
         for missing in Permissions.missing() {
             menu.addItem(item("⚠︎ Allow \(missing.name)…", #selector(openGuide)))
