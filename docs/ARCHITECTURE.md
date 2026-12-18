@@ -201,7 +201,19 @@ Indicators: the notch island always shows when the mic is on, when a screenshot 
 | Clicky | Transcription-provider protocol with fallback chain, modifier-only push-to-talk on a listen-only `CGEventTap` that re-enables itself after timeouts, one click-through overlay per screen, bezier flight with tangent rotation and distance-scaled duration, cross-faded cursor states, TLS warm-up request, layered design tokens | Capturing after key release, waiting for the full answer and full TTS download before speaking, point tags at the end of free text, sending every screen each turn, transcripts to analytics, open API proxy with no auth or cost cap, auto login item, 1,000-line manager object |
 | Hermes | Provider profiles + 2 transports, normalized responses with opaque state, frozen memory snapshot, SKILL.md progressive disclosure, cron isolation, MCP trust tiers, threat scanning as a tripwire | Regex-only safety as a boundary, very large surface area |
 
-## 15. Build order
+## 15. Status (December 2026)
+
+| Area | State |
+|---|---|
+| Guide | Built: the octopus agent is the hand; ring / arrow / spotlight marks chosen per step, numbered step markers, click to advance |
+| Live | Push-to-talk and hands-free single turns; continuous conversation in progress |
+| Agent (§9) | Built: typed `AgentAction`, mandatory `Policy` (§6) with async approvals on screen, island and phone (timeout = deny), one action per turn, before/after probe, user-override stop, append-only Claude tool loop. Code lives in `FreefallCore/Agent` and `Freefall/Agent` until the target split. |
+| Not yet | Separate `FF*` targets (step 1 below), undo journal, approval scopes beyond "once", pixel fingerprint in the probe, local model for Agent |
+| Voice | Kokoro on device → ElevenLabs → system voice |
+| Models | Claude (default) or Ollama on device for Guide/Live |
+| Phone | FFBridge merged; Mac bridge, pairing and approvals wired |
+
+## 16. Build order
 
 1. Split v0.1 into the targets above without changing behavior; add the event bus and turn cancellation.
 2. Speed: perception on key press, pre-connect, streaming with points-first parsing, sentence TTS, signposts + `--bench`.

@@ -9,6 +9,17 @@ public struct ScreenElement: Sendable {
     public let label: String
     /// Global display coordinates (top-left origin), the space AX and CGEvent use.
     public let frame: CGRect
+    /// A password field: the agent must never type into it.
+    public var secure = false
+}
+
+/// Live AX handles for the elements of the most recent snapshot, by id, so the agent can press
+/// a button through Accessibility rather than by clicking coordinates.
+public enum ElementHandles {
+    nonisolated(unsafe) private static var map: [String: AXUIElement] = [:]
+    private static let lock = NSLock()
+    static func replace(_ m: [String: AXUIElement]) { lock.withLock { map = m } }
+    public static func handle(_ id: String) -> AXUIElement? { lock.withLock { map[id] } }
 }
 
 /// What Freefall sees at the moment the user asks: one screenshot of the display under the
@@ -116,6 +127,7 @@ public enum ScreenReader {
         let title: String = roots.first.flatMap { attr($0, kAXTitleAttribute) } ?? ""
 
         var out: [ScreenElement] = []
+        var handles: [String: AXUIElement] = [:]
         var seen = Set<String>()
         var queue = roots.map { ($0, 0) }
         var visited = 0
@@ -128,14 +140,19 @@ public enum ScreenReader {
                 // Lists repeat the same label many times; one is enough to point at.
                 let key = "\(role)|\(label)|\(Int(frame.midX / 8))|\(Int(frame.midY / 8))"
                 if seen.insert(key).inserted {
-                    out.append(ScreenElement(id: "e\(out.count + 1)", role: role.dropFirst(2).lowercased(),
-                                             label: label, frame: frame))
+                    let id = "e\(out.count + 1)"
+                    let subrole: String = attr(el, kAXSubroleAttribute) ?? ""
+                    var e = ScreenElement(id: id, role: role.dropFirst(2).lowercased(), label: label, frame: frame)
+                    e.secure = subrole == "AXSecureTextField"
+                    out.append(e)
+                    handles[id] = el
                 }
             }
             if depth < 40, let kids: [AXUIElement] = attr(el, kAXChildrenAttribute) {
                 queue.append(contentsOf: kids.map { ($0, depth + 1) })
             }
         }
+        ElementHandles.replace(handles)
         return (out, title)
     }
 

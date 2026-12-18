@@ -344,7 +344,8 @@ struct OrbView: View {
         switch activity.state {
         case .listening: return .listening
         case .thinking: return .thinking
-        case .error: return .needsYou
+        case .error, .approval: return .needsYou
+        case .executing: return .guiding
         default:
             if model.speaking { return .speaking }
             if model.guiding || { if case .guiding = activity.state { return true }; return false }() { return .guiding }
@@ -359,7 +360,7 @@ struct OrbView: View {
         case .thinking: return "THINKING"
         case .speaking: return "SPEAKING"
         case .guiding: return model.step.isEmpty ? "GUIDING" : "GUIDING \(model.step)"
-        case .needsYou: return "NEEDS YOU"
+        case .needsYou: return activity.state == .approval ? "APPROVE?" : "NEEDS YOU"
         }
     }
 

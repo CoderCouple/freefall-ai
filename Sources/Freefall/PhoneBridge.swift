@@ -50,6 +50,16 @@ final class PhoneBridge: ObservableObject {
         Task { await server?.cancelPairing() }
     }
 
+    /// Agent approvals also go to the phone; the gate only accepts an answer for this id before it expires.
+    func requestApproval(id: String, summary: String, details: String, expires: Date) {
+        send(.approvalRequest(ApprovalRequest(id: id, summary: summary, details: details, expires: expires)))
+    }
+
+    /// Answered on the Mac (or timed out): the phone can no longer answer it.
+    func withdraw(approvalID: String) {
+        Task { await server?.withdrawApproval(id: approvalID) }
+    }
+
     func send(_ m: MacMessage) {
         guard let server, !connected.isEmpty else { return }
         Task { await server.send(m) }
@@ -72,7 +82,8 @@ final class PhoneBridge: ObservableObject {
             case .stop: onStop?()
             case .ask(let text): onAsk?(text)
             case .requestThumbnail: sendThumbnail()
-            case .approveOnce, .deny: break   // Agent approvals arrive in v0.3
+            case .approveOnce(let id): AgentRunner.shared.phoneApproval(id: id, ok: true)
+            case .deny(let id): AgentRunner.shared.phoneApproval(id: id, ok: false)
             }
         }
     }
@@ -95,6 +106,8 @@ final class PhoneBridge: ObservableObject {
         case .listening: return .listening
         case .thinking: return .thinking
         case .guiding, .answering: return .guiding
+        case .executing: return .executing
+        case .approval: return .approval
         }
     }
 

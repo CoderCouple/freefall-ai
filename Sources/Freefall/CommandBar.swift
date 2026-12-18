@@ -61,6 +61,7 @@ final class CommandBar: NSObject, NSWindowDelegate {
     let model = Model()
     var onAsk: ((String) -> Void)?
     var onTalk: (() -> Void)?
+    var onAgent: ((String) -> Void)?
     var onOpen: (() -> Void)?
     private var panel: KeyablePanel!
     private var previousApp: NSRunningApplication?
@@ -119,6 +120,13 @@ final class CommandBar: NSObject, NSWindowDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { self.onAsk?(q) }
     }
 
+    private func agent() {
+        let q = model.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return }
+        close()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { self.onAgent?(q) }
+    }
+
     private func talk() {
         close()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { self.onTalk?() }
@@ -136,6 +144,7 @@ final class CommandBar: NSObject, NSWindowDelegate {
         panel.delegate = self
         panel.contentView = NSHostingView(rootView: CommandBarView(model: model, submit: { [weak self] in self?.submit() },
                                                                   talk: { [weak self] in self?.talk() },
+                                                                  agent: { [weak self] in self?.agent() },
                                                                   dismiss: { [weak self] in self?.close() }))
     }
 }
@@ -144,6 +153,7 @@ struct CommandBarView: View {
     @ObservedObject var model: CommandBar.Model
     let submit: () -> Void
     let talk: () -> Void
+    let agent: () -> Void
     let dismiss: () -> Void
     @FocusState private var focused: Bool
 
@@ -172,8 +182,8 @@ struct CommandBarView: View {
                 row(icon: "cursorarrow.rays", title: "Guide me", subtitle: "Point at each step on screen", key: "↵", active: true, action: submit)
                 row(icon: "waveform", title: "Talk it through", subtitle: "Ask out loud instead of typing", key: "⌘ 2", active: false, action: talk)
                     .keyboardShortcut("2", modifiers: .command)
-                row(icon: "cpu", title: "Do it for me", subtitle: "Agent mode · coming in v0.3", key: "⌘ 3", active: false, action: {})
-                    .opacity(0.5).disabled(true)
+                row(icon: "cpu", title: "Do it for me", subtitle: "Agent: Freefall does the clicking, asks before anything risky", key: "⌘ 3", active: false, action: agent)
+                    .keyboardShortcut("3", modifiers: .command)
             }
             .padding(8)
 

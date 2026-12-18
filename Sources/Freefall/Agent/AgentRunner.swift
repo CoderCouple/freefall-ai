@@ -1,0 +1,365 @@
+import AppKit
+import FFBridge
+import FreefallCore
+import SwiftUI
+
+/// Agent mode: look → ask Claude for one action → policy review → approval if needed →
+/// the octopus moves to the target → act → check what changed → repeat. Stops on Esc,
+/// on the user touching the mouse or keyboard, on Stop in the panel, island or phone,
+/// or after 30 steps.
+@MainActor
+final class AgentRunner: ObservableObject {
+    static let shared = AgentRunner()
+
+    struct Step: Identifiable {
+        enum Status { case running, done, failed, denied, waiting }
+        let id = UUID()
+        var note: String
+        var status: Status
+    }
+
+    struct Approval: Identifiable {
+        let id = UUID().uuidString
+        let summary: String
+        let detail: String
+        let expires: Date
+    }
+
+    @Published private(set) var task = ""
+    @Published private(set) var steps: [Step] = []
+    @Published private(set) var running = false
+    @Published private(set) var approval: Approval?
+    @Published private(set) var result: String?
+
+    var speak: ((String) -> Void)?
+    private var work: Task<Void, Never>?
+    private var approvalWaiter: CheckedContinuation<Bool, Never>?
+    private var overrideMonitors: [Any] = []
+    static let maxSteps = 30
+
+    // MARK: Control
+
+    func start(_ task: String) {
+        stop(reason: nil)
+        guard let key = Settings.shared.apiKey else {
+            Activity.shared.set(.error, "Agent mode needs your Anthropic key (Settings).")
+            Activity.shared.settle(after: 5)
+            return
+        }
+        self.task = task
+        steps = []
+        result = nil
+        running = true
+        AgentPanel.show()
+        work = Task { await run(task, client: AgentClient(apiKey: key, model: Settings.shared.model)) }
+    }
+
+    func stop(reason: String?) {
+        guard running || work != nil else { return }
+        work?.cancel(); work = nil
+        resolveApproval(false)
+        removeOverrideMonitors()
+        if running, let reason {
+            result = reason
+            if let i = steps.lastIndex(where: { $0.status == .running }) { steps[i].status = .failed }
+        }
+        running = false
+        AgentOrb.shared.endGuide()
+        Activity.shared.set(.idle, "")
+    }
+
+    /// From the panel, the island, voice or the phone.
+    func resolveApproval(_ ok: Bool) {
+        if let a = approval { PhoneBridge.shared.withdraw(approvalID: a.id) }
+        approval = nil
+        approvalWaiter?.resume(returning: ok)
+        approvalWaiter = nil
+    }
+
+    func phoneApproval(id: String, ok: Bool) {
+        guard approval?.id == id else { return }
+        resolveApproval(ok)
+    }
+
+    // MARK: Loop
+
+    private func run(_ task: String, client: AgentClient) async {
+        installOverrideMonitors()
+        defer { removeOverrideMonitors() }
+        do {
+            Activity.shared.set(.thinking, task)
+            var screen = try await ScreenReader.capture()
+            client.start(task: task, screen: screen)
+
+            for n in 1...Self.maxSteps {
+                try Task.checkCancellation()
+                Activity.shared.set(.thinking, "Deciding step \(n)…")
+                let step = try await client.next()
+                try Task.checkCancellation()
+
+                switch step {
+                case .done(let id, let summary):
+                    _ = id
+                    finish(summary)
+                    return
+                case .text(let text):
+                    finish(text)
+                    return
+                case .askUser(_, let question):
+                    finish(question, asking: true)
+                    return
+                case .invalid(let id, let reason):
+                    client.report(toolUseID: id, result: "error: \(reason)", isError: true, screen: screen)
+                    continue
+                case .act(let id, let action, let note):
+                    steps.append(Step(note: note, status: .running))
+                    let i = steps.count - 1
+                    Activity.shared.set(.executing(step: n), note)
+
+                    // Policy first. Mandatory; there is no setting that turns it off.
+                    let resolved = Executor.resolve(action.target, on: screen)
+                    let front = NSWorkspace.shared.frontmostApplication
+                    let ctx = Policy.Context(app: front?.localizedName ?? "", bundleID: front?.bundleIdentifier ?? "",
+                                             targetRole: resolved?.element?.role, targetLabel: resolved?.element?.label,
+                                             targetIsSecure: resolved?.element?.secure ?? false)
+                    var verdict = Policy.review(action, ctx)
+
+                    // The hand goes to the target first, so the user sees what's about to happen.
+                    if let r = resolved, AgentOrb.shared.enabled {
+                        let box = r.element?.frame ?? CGRect(x: r.point.x - 14, y: r.point.y - 14, width: 28, height: 28)
+                        AgentOrb.shared.guide(toCG: r.point, box: box, text: note, step: n - 1, of: 0)
+                        try await Task.sleep(nanoseconds: 450_000_000)
+                    }
+
+                    if case .ask(let reason) = verdict {
+                        steps[i].status = .waiting
+                        Activity.shared.set(.approval, reason)
+                        let ok = await requestApproval(summary: reason, detail: action.summary)
+                        try Task.checkCancellation()
+                        verdict = ok ? .allow : .deny("You said no")
+                        steps[i].status = ok ? .running : .denied
+                        Activity.shared.set(.executing(step: n), note)
+                    }
+                    if case .deny(let why) = verdict {
+                        if steps[i].status != .denied { steps[i].status = .denied }
+                        client.report(toolUseID: id, result: "denied: \(why). Do not try another way to do the same thing.", isError: true, screen: screen)
+                        continue
+                    }
+
+                    let before = Probe(screen)
+                    let outcome = await Executor.perform(action, on: screen)
+                    try await Task.sleep(nanoseconds: 650_000_000)        // let the UI settle
+                    screen = try await ScreenReader.capture()
+                    let change = Probe(screen).changes(from: before)
+                    let failed = outcome.hasPrefix("error")
+                    steps[i].status = failed ? .failed : .done
+                    client.report(toolUseID: id, result: "\(outcome) → \(change)", isError: failed, screen: screen)
+                }
+            }
+            finish("I stopped after \(Self.maxSteps) steps without finishing. Tell me how you'd like to continue.")
+        } catch is CancellationError {
+            // stop() already tidied up
+        } catch {
+            finish("Agent stopped: \(error.localizedDescription)", failed: true)
+        }
+    }
+
+    private func finish(_ text: String, asking: Bool = false, failed: Bool = false) {
+        result = text
+        running = false
+        work = nil
+        AgentOrb.shared.endGuide()
+        Activity.shared.set(failed ? .error : .answering, text)
+        Activity.shared.settle(after: 6)
+        AgentOrb.shared.say(text, for: 6)
+        speak?(text)
+        _ = asking
+    }
+
+    private func requestApproval(summary: String, detail: String) async -> Bool {
+        let a = Approval(summary: summary, detail: detail, expires: Date().addingTimeInterval(90))
+        approval = a
+        PhoneBridge.shared.requestApproval(id: a.id, summary: summary, details: detail, expires: a.expires)
+        NSSound(named: "Tink")?.play()
+        return await withCheckedContinuation { c in
+            approvalWaiter = c
+            // An approval nobody answers counts as no.
+            Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 90_000_000_000)
+                guard let self, self.approval?.id == a.id else { return }
+                self.resolveApproval(false)
+            }
+        }
+    }
+
+    // MARK: The user takes over
+
+    /// Any mouse movement or key press that isn't Freefall's own stops the agent at once.
+    private func installOverrideMonitors() {
+        removeOverrideMonitors()
+        let mask: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .keyDown, .scrollWheel]
+        if let m = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { [weak self] e in
+            guard e.cgEvent?.getIntegerValueField(.eventSourceUserData) != Executor.tag else { return }
+            Task { @MainActor in
+                guard let self, self.running, self.approval == nil else { return }
+                self.stop(reason: "Stopped — you took over.")
+            }
+        }) { overrideMonitors.append(m) }
+    }
+
+    private func removeOverrideMonitors() {
+        overrideMonitors.forEach(NSEvent.removeMonitor)
+        overrideMonitors = []
+    }
+}
+
+/// A cheap before/after fingerprint of the screen, so the model hears what its action changed.
+struct Probe {
+    let app: String
+    let title: String
+    let labels: Set<String>
+
+    init(_ s: ScreenContext) {
+        app = s.appName
+        title = s.windowTitle
+        labels = Set(s.elements.map { "\($0.role)|\($0.label)" })
+    }
+
+    func changes(from before: Probe) -> String {
+        var out: [String] = []
+        if app != before.app { out.append("app is now \(app)") }
+        if title != before.title { out.append("window is now “\(title)”") }
+        let added = labels.subtracting(before.labels).count, removed = before.labels.subtracting(labels).count
+        if added + removed > 0 { out.append("\(added) elements appeared, \(removed) disappeared") }
+        return out.isEmpty ? "no visible change — this may not have worked" : out.joined(separator: "; ")
+    }
+}
+
+// MARK: - Panel
+
+enum AgentPanel {
+    @MainActor private static var panel: NSPanel?
+
+    @MainActor static func show() {
+        if panel == nil {
+            let p = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 380, height: 440), styleMask: [.borderless, .nonactivatingPanel],
+                            backing: .buffered, defer: false)
+            p.isOpaque = false
+            p.backgroundColor = .clear
+            p.hasShadow = true
+            p.level = .floating
+            p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+            p.isMovableByWindowBackground = true
+            p.contentView = NSHostingView(rootView: AgentPanelView(run: AgentRunner.shared))
+            panel = p
+        }
+        if let s = NSScreen.main?.visibleFrame, let p = panel {
+            p.setFrameOrigin(NSPoint(x: s.maxX - p.frame.width - 16, y: s.maxY - p.frame.height - 16))
+        }
+        panel?.orderFrontRegardless()
+    }
+
+    @MainActor static func hide() { panel?.orderOut(nil) }
+}
+
+struct AgentPanelView: View {
+    @ObservedObject var run: AgentRunner
+    private let carbon = Color(NSColor(hex: 0x13151A))
+    private let graphite = Color(NSColor(hex: 0x1C1F26))
+    private let border = Color(NSColor(hex: 0x30343E))
+    private let muted = Color(NSColor(hex: 0x9CA3AF))
+    private let amber = Color(NSColor(hex: 0xFBBF24))
+    private let green = Color(NSColor(hex: 0x34D399))
+    private let red = Color(NSColor(hex: 0xF87171))
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("Agent").font(.system(size: 14, weight: .semibold)).foregroundColor(Color(Brand.frost))
+                Spacer()
+                statusChip
+                Button { AgentPanel.hide() } label: { Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).foregroundColor(muted) }
+                    .buttonStyle(.plain).padding(.leading, 6)
+            }
+            .padding(14)
+            Rectangle().fill(border).frame(height: 1)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("OBJECTIVE").font(.system(size: 10, weight: .semibold, design: .monospaced)).foregroundColor(Color(Brand.slate))
+                Text(run.task).font(.system(size: 13)).foregroundColor(Color(Brand.frost)).lineLimit(3)
+            }
+            .padding(14)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(run.steps) { s in
+                        HStack(alignment: .top, spacing: 10) {
+                            icon(s.status).frame(width: 18)
+                            Text(s.note).font(.system(size: 12.5)).foregroundColor(s.status == .denied ? muted : Color(Brand.frost))
+                                .strikethrough(s.status == .denied)
+                            Spacer(minLength: 0)
+                        }
+                    }
+                    if let r = run.result {
+                        Text(r).font(.system(size: 12.5)).foregroundColor(Color(Brand.glacier)).padding(.top, 4)
+                    }
+                }
+                .padding(.horizontal, 14)
+            }
+            .frame(maxHeight: .infinity)
+
+            if let a = run.approval {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "exclamationmark.shield").foregroundColor(amber)
+                        Text("Permission required").font(.system(size: 13, weight: .semibold)).foregroundColor(Color(Brand.frost))
+                    }
+                    Text(a.summary).font(.system(size: 12.5)).foregroundColor(muted).fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 8) {
+                        Button("Deny") { run.resolveApproval(false) }.buttonStyle(PillButton(primary: false)).frame(maxWidth: .infinity)
+                        Button("Approve once") { run.resolveApproval(true) }.buttonStyle(PillButton(primary: true)).frame(maxWidth: .infinity)
+                    }
+                }
+                .padding(12)
+                .background(RoundedRectangle(cornerRadius: 12).fill(carbon).overlay(RoundedRectangle(cornerRadius: 12).stroke(amber.opacity(0.5))))
+                .padding(12)
+            }
+
+            Rectangle().fill(border).frame(height: 1)
+            HStack {
+                Text(run.running ? "Esc, or touching the mouse, stops it" : "Finished").font(.system(size: 11)).foregroundColor(Color(Brand.slate))
+                Spacer()
+                if run.running {
+                    Button { run.stop(reason: "Stopped.") } label: {
+                        HStack(spacing: 6) { RoundedRectangle(cornerRadius: 2).stroke(red, lineWidth: 2).frame(width: 9, height: 9); Text("Stop") }
+                            .font(.system(size: 12, weight: .semibold)).foregroundColor(red)
+                            .padding(.horizontal, 12).frame(height: 28).background(Capsule().fill(red.opacity(0.14)))
+                    }.buttonStyle(.plain)
+                }
+            }
+            .padding(12)
+        }
+        .frame(width: 380, height: 440)
+        .background(RoundedRectangle(cornerRadius: 16).fill(graphite))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(border))
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .preferredColorScheme(.dark)
+    }
+
+    private var statusChip: some View {
+        let (text, color): (String, Color) = run.approval != nil ? ("Waiting for you", amber) : run.running ? ("Working", Color(Brand.periwinkle)) : ("Done", green)
+        return HStack(spacing: 5) { Circle().fill(color).frame(width: 6, height: 6); Text(text) }
+            .font(.system(size: 11, weight: .medium)).foregroundColor(color)
+            .padding(.horizontal, 8).frame(height: 20).background(Capsule().fill(color.opacity(0.14)))
+    }
+
+    @ViewBuilder private func icon(_ s: AgentRunner.Step.Status) -> some View {
+        switch s {
+        case .running: ProgressView().controlSize(.mini)
+        case .done: Image(systemName: "checkmark.circle.fill").foregroundColor(green)
+        case .failed: Image(systemName: "xmark.circle.fill").foregroundColor(red)
+        case .denied: Image(systemName: "nosign").foregroundColor(muted)
+        case .waiting: Image(systemName: "exclamationmark.shield").foregroundColor(amber)
+        }
+    }
+}

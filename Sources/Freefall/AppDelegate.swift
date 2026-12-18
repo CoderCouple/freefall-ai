@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import Carbon.HIToolbox
 import FreefallCore
 
 @MainActor
@@ -7,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem!
     private let companion = Companion()
     private let island = Island()
+    private var agentHotkey: GlobalHotkey?
     private var session: LiveSession!
 
     func applicationDidFinishLaunching(_ note: Notification) {
@@ -38,6 +40,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // The command bar: ⌥Space, or ⌃Space when another app owns ⌥Space.
         CommandBar.shared.onAsk = { [weak self] q in self?.session.ask(q) }
         CommandBar.shared.onTalk = { [weak self] in self?.session.listenHandsFree() }
+        CommandBar.shared.onAgent = { task in AgentRunner.shared.start(task) }
+        AgentRunner.shared.speak = { [weak self] text in self?.session.say(text) }
+        // ⌃⌥A opens the command bar ready for an agent task (Enter still guides; ⌘3 runs the agent).
+        agentHotkey = GlobalHotkey.register(keyCode: kVK_ANSI_A, modifiers: controlKey | optionKey, id: 2) { CommandBar.shared.show() }
         CommandBar.shared.onOpen = { [weak self] in self?.session.startLooking() }
         if CommandBar.shared.installHotkey() == nil {
             Log.voiceError("Neither ⌥Space nor ⌃Space is free; open the command bar from the menu or tap right ⌥")
@@ -53,6 +59,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Task {
             await PhoneBridge.shared.start()
             if CommandLine.arguments.contains("--pair") { PairWindow.show(copyLink: true) }
+            if let i = CommandLine.arguments.firstIndex(of: "--agent"), i + 1 < CommandLine.arguments.count {
+                try? await Task.sleep(nanoseconds: 3_000_000_000)   // time to bring the target app forward
+                AgentRunner.shared.start(CommandLine.arguments[i + 1])
+            }
             if CommandLine.arguments.contains("--demo-states") {
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
                 self.session.demoStates()

@@ -9,6 +9,8 @@ final class Activity: ObservableObject {
 
     enum State: Equatable {
         case idle, listening, thinking, guiding(step: Int, of: Int), answering, error
+        /// Agent mode: doing step n, or waiting for the user to approve something.
+        case executing(step: Int), approval
 
         var label: String {
             switch self {
@@ -18,6 +20,8 @@ final class Activity: ObservableObject {
             case .guiding(let s, let n): return n > 1 ? "GUIDING \(s)/\(n)" : "GUIDING"
             case .answering: return "ANSWERING"
             case .error: return "NEEDS YOU"
+            case .executing(let n): return "EXECUTING \(n)"
+            case .approval: return "APPROVAL"
             }
         }
     }
@@ -110,7 +114,7 @@ struct IslandView: View {
                         Text(activity.state.label)
                             .font(.system(size: 11, weight: .semibold, design: .monospaced))
                             .tracking(1.2)
-                            .foregroundColor(activity.state == .error ? Color(NSColor(hex: 0xFBBF24)) : Color(Brand.periwinkle))
+                            .foregroundColor(activity.state == .error || activity.state == .approval ? Color(NSColor(hex: 0xFBBF24)) : Color(Brand.periwinkle))
                     }
                 }
                 .padding(.horizontal, 22)

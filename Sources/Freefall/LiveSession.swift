@@ -173,8 +173,15 @@ final class LiveSession {
         }
     }
 
+    /// Speaks a line through the current voice (used by Agent mode for its result).
+    func say(_ text: String) {
+        guard settings.speakReplies else { return }
+        voice.enqueue(text)
+    }
+
     /// Stops listening, speaking and pointing. Also what the phone's Stop button does.
     func interrupt() {
+        if AgentRunner.shared.running { AgentRunner.shared.stop(reason: "Stopped.") }
         work?.cancel(); work = nil
         if listening { listener.cancel(); listening = false }
         speaker.stop()

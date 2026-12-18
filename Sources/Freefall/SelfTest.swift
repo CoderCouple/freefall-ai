@@ -95,6 +95,38 @@ enum SelfTest {
         check("WAV: finds the data chunk past others", KokoroVoice.pcm(fromWAV: wav) == Data([0x10, 0x20, 0x30, 0x40]))
         check("WAV: rejects non-WAV", KokoroVoice.pcm(fromWAV: Data("{\"error\":1}".utf8)) == nil)
 
+        print("\n== Agent policy ==")
+        func ctx(_ bundle: String, _ app: String = "App", label: String? = nil, secure: Bool = false) -> Policy.Context {
+            Policy.Context(app: app, bundleID: bundle, targetLabel: label, targetIsSecure: secure)
+        }
+        func asks(_ v: Policy.Verdict) -> Bool { if case .ask = v { return true }; return false }
+        func denies(_ v: Policy.Verdict) -> Bool { if case .deny = v { return true }; return false }
+        let el = AgentAction.Target.element("e1")
+        check("policy: plain click allowed", Policy.review(.click(el), ctx("com.apple.Safari", label: "Bold")) == .allow)
+        check("policy: click Send asks", asks(Policy.review(.click(el), ctx("com.apple.Safari", label: "Send →"))))
+        check("policy: 'Place your order!' asks", asks(Policy.review(.click(el), ctx("com.apple.Safari", label: "Place your order!"))))
+        check("policy: Hindi 'भेजें' asks", asks(Policy.review(.click(el), ctx("com.apple.Safari", label: "भेजें"))))
+        check("policy: 'Posts' tab is fine", Policy.review(.click(el), ctx("com.apple.Safari", label: "Posts")) == .allow)
+        check("policy: terminal command asks", asks(Policy.review(.type(text: "rm -rf x", into: nil, submit: true), ctx("com.apple.Terminal"))))
+        check("policy: Return in iTerm asks", asks(Policy.review(.key("return"), ctx("com.googlecode.iterm2"))))
+        check("policy: ⌘Return anywhere asks", asks(Policy.review(.key("cmd+return"), ctx("com.google.Chrome"))))
+        check("policy: sending in Messages asks", asks(Policy.review(.type(text: "hi", into: nil, submit: true), ctx("com.apple.MobileSMS"))))
+        check("policy: password field denied", denies(Policy.review(.type(text: "x", into: el, submit: false), ctx("com.apple.Safari", secure: true))))
+        check("policy: settings change asks", asks(Policy.review(.click(el), ctx("com.apple.systempreferences", label: "Dark"))))
+        check("policy: never drives Freefall", denies(Policy.review(.click(el), ctx("ai.freefall.app"))))
+        check("policy: ⌘Q asks", asks(Policy.review(.key("cmd+q"), ctx("com.apple.TextEdit"))))
+        check("policy: typing a search is fine", Policy.review(.type(text: "weather", into: el, submit: false), ctx("com.apple.Safari")) == .allow)
+
+        print("\n== Agent actions ==")
+        check("parse click by element", AgentAction.parse(["action": "click", "element": "e3"]) == .click(.element("e3")))
+        check("parse type + submit", AgentAction.parse(["action": "type", "text": "hello", "submit": true]) == .type(text: "hello", into: nil, submit: true))
+        check("parse key normalises", AgentAction.parse(["action": "key", "keys": "Cmd + T"]) == .key("cmd+t"))
+        check("reject unknown action", AgentAction.parse(["action": "format_disk"]) == nil)
+        check("reject click with no target", AgentAction.parse(["action": "click"]) == nil)
+        check("reject file:// URLs", AgentAction.parse(["action": "open_url", "url": "file:///etc/passwd"]) == nil)
+        check("open_url adds https", AgentAction.parse(["action": "open_url", "url": "github.com"]) == .openURL(URL(string: "https://github.com")!))
+        check("wait is capped at 5 s", AgentAction.parse(["action": "wait", "seconds": 60]) == .wait(seconds: 5))
+
         print("\n== Brand ==")
         check("chevron tip is centred at the bottom", Brand.chevron(width: 20, thickness: 5).boundingBox == CGRect(x: 0, y: 0, width: 20, height: 15))
 
