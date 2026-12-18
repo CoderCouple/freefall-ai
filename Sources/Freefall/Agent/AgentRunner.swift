@@ -256,6 +256,13 @@ final class AgentRunner: ObservableObject {
         if !apps.isEmpty { outcome += "In: " + apps.joined(separator: ", ") + ". " }
         outcome += "Result: " + text
         Conversation.shared.add(.agent, request: task, outcome: outcome)
+        // Something worth remembering? Only ever a suggestion until the user keeps it.
+        if !failed, !did.isEmpty {
+            let s = Settings.shared
+            let local = s.answerSource == .local ? s.localModel : nil
+            let req = task
+            Task.detached { await MemoryReviewer.review(request: req, outcome: outcome, claudeKey: s.apiKey, claudeModel: s.model, localModel: local) }
+        }
         running = false
         work = nil
         AgentOrb.shared.endGuide()

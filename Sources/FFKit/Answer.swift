@@ -91,6 +91,7 @@ public enum Prompt {
 
     public static func userText(_ question: String, screen: ScreenContext, recent: [Exchange]) -> String {
         var parts: [String] = []
+        if let memory = Memory.shared.promptText() { parts.append(memory) }
         if let history = Conversation.shared.promptText() {
             parts.append(history)
         } else if !recent.isEmpty {

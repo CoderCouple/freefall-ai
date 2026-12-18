@@ -308,6 +308,7 @@ final class LiveSession {
         work?.cancel()
         if live, Self.isGoodbye(question) { endLive(saying: "Okay. Talk soon."); return }
         lastCommand = question
+        if let m = MemoryCommand.match(question) { handleMemory(m, question); continueLive(); return }
         if let command = QuickCommand.match(question), run(command) { continueLive(); return }
         // "Open Notes and write a shopping list" is a job, not a question: hand it to the agent.
         if Intent.classify(question) == .agent, settings.apiKey != nil || settings.answerSource == .local {
@@ -378,6 +379,34 @@ final class LiveSession {
     /// Opens an app or a website locally. Returns false when the app can't be found,
     /// so the question falls through to the model.
     private var lastCommand = ""
+
+    /// "Remember that…", "Forget…", "What do you remember?" — handled on the Mac, no model call.
+    private func handleMemory(_ m: MemoryCommand, _ question: String) {
+        let reply: String
+        switch m {
+        case .remember(let kind, let fact):
+            do {
+                let evicted = try Memory.shared.add(kind, fact)
+                reply = evicted.isEmpty ? "Got it. I'll remember that." : "Got it. I made room by forgetting the oldest note."
+            } catch { reply = error.localizedDescription }
+        case .forget(let phrase):
+            let removed = Memory.shared.forget(matching: phrase)
+            reply = removed.isEmpty ? "I couldn't find that in my memory." : "Done. I forgot \(removed.count == 1 ? "it" : "\(removed.count) things")."
+        case .forgetEverything:
+            Memory.shared.forgetEverything()
+            Conversation.shared.clear()
+            reply = "Done. My memory is empty."
+        case .recall:
+            let all = Memory.shared.entries(.user) + Memory.shared.entries(.notes)
+            reply = all.isEmpty ? "I don't remember anything yet. Say “remember that…” to teach me."
+                : "I remember: " + all.prefix(6).joined(separator: ". ") + (all.count > 6 ? ", and \(all.count - 6) more in Settings." : ".")
+        }
+        companion.setMood(.idle, caption: reply)
+        activity.set(.answering, reply)
+        activity.settle(after: 4)
+        AgentOrb.shared.say(reply, for: 4)
+        if settings.speakReplies { voice.enqueue(reply) }
+    }
 
     private func run(_ command: QuickCommand) -> Bool {
         prefetch?.task.cancel(); prefetch = nil

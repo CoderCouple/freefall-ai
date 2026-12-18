@@ -210,6 +210,7 @@ Indicators: the notch island always shows when the mic is on, when a screenshot 
 | Agent (§9) | Built: typed `AgentAction`, mandatory `Policy` (§6) with approvals once / this task / always (revocable in Settings) on screen, island and phone (timeout = deny), one action per turn, before/after probe, undo journal (each app's own Undo), user-override stop. Runs on Claude or the on-device model (`AgentBrain`). "Do it for me" requests are routed to it automatically (`Intent`). |
 | Modules (§3) | Split: `FFKit` (types, prompts, actions, policy, intent, settings; no AppKit), `FFPerception`, `FFModels`, `FFVoice`, `FFBridge`, with `FreefallCore` as the umbrella. `AgentRunner`/`Executor` stay in the app target. |
 | Not yet | `FFPlatform` protocols with fakes for replay tests, pixel fingerprint in the probe, true acoustic echo cancellation |
+| Memory (§10) | Built: short-term `Conversation` (last 10 turns across Guide, Live and Agent; resets after 20 idle minutes) and long-term `Memory` (USER.md and NOTES.md, character-capped plain files). "Remember that…" / "Forget…" / "What do you remember?" are handled on the Mac; after agent tasks the model may suggest memories, which wait in Settings until kept. Secrets are refused. Injected live rather than as a per-session snapshot; transcript search (FTS5) not yet. |
 | Voice | Kokoro on device → ElevenLabs → system voice |
 | Models | Claude (default) or Ollama on device for Guide/Live |
 | Phone | FFBridge merged; Mac bridge, pairing and approvals wired |

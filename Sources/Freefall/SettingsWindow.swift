@@ -9,6 +9,15 @@ final class SettingsForm: ObservableObject {
     @Published var elevenKey: String = ""
     @Published var grants: [String] = AgentRunner.alwaysGrants
     @Published var grantsShown = false
+    @Published var memUser: [String] = []
+    @Published var memNotes: [String] = []
+    @Published var memPending: [Memory.Suggestion] = []
+
+    func refreshMemory() {
+        memUser = Memory.shared.entries(.user)
+        memNotes = Memory.shared.entries(.notes)
+        memPending = Memory.shared.pending
+    }
     @Published var elevenSaved = false
 }
 
@@ -95,6 +104,43 @@ struct SettingsView: View {
                 }
                 .onAppear { form.grants = AgentRunner.alwaysGrants; form.grantsShown = true }
             }
+
+            group("Memory") {
+                if !form.memPending.isEmpty {
+                    Text("SUGGESTED — keep only what’s right").font(.system(size: 10, weight: .semibold)).foregroundColor(Color(NSColor(hex: 0xFBBF24)))
+                    ForEach(form.memPending) { s in
+                        HStack(alignment: .top) {
+                            Text(s.text).font(.system(size: 11.5)).foregroundColor(Color(Brand.frost)).fixedSize(horizontal: false, vertical: true)
+                            Spacer()
+                            Button("Keep") { Memory.shared.keep(s); form.refreshMemory() }
+                            Button("Dismiss") { Memory.shared.dismiss(s); form.refreshMemory() }
+                        }
+                    }
+                }
+                ForEach(form.memUser + form.memNotes, id: \.self) { e in
+                    HStack(alignment: .top) {
+                        Text(e).font(.system(size: 11.5)).foregroundColor(Color(Brand.frost)).fixedSize(horizontal: false, vertical: true)
+                        Spacer()
+                        Button("Forget") {
+                            Memory.shared.remove(form.memUser.contains(e) ? .user : .notes, e)
+                            form.refreshMemory()
+                        }
+                    }
+                }
+                if form.memUser.isEmpty && form.memNotes.isEmpty {
+                    Text("Nothing remembered yet. Say “remember that I prefer Safari” or “remember that invoices go in Documents/Finance”.")
+                        .font(.system(size: 11)).foregroundColor(Color(Brand.slate)).fixedSize(horizontal: false, vertical: true)
+                }
+                HStack {
+                    Button("Open memory files") { NSWorkspace.shared.open(Memory.shared.dir) }
+                    Spacer()
+                    Button("Forget everything") { Memory.shared.forgetEverything(); Conversation.shared.clear(); form.refreshMemory() }
+                }
+                .font(.system(size: 11))
+                Text("Plain text files on this Mac. Freefall never stores passwords, keys or card numbers.")
+                    .font(.system(size: 11)).foregroundColor(Color(Brand.slate))
+            }
+            .onAppear { form.refreshMemory() }
 
             group("Voice") {
                 Toggle("Speak answers aloud", isOn: $settings.speakReplies)

@@ -125,6 +125,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(item("Ask Freefall…  \(CommandBar.shared.shortcutLabel)", #selector(typeQuestion)))
         menu.addItem(item(session.live ? "End Live Conversation  ⌃⌥V" : "Start Live Conversation  ⌃⌥V", #selector(toggleLive)))
         menu.addItem(item("Run Agent…  ⌃⌥A", #selector(typeQuestion)))
+        let suggestions = Memory.shared.pending.count
+        if suggestions > 0 {
+            menu.addItem(item("Memory: \(suggestions) suggestion\(suggestions == 1 ? "" : "s") to review…", #selector(openSettings)))
+        }
         let n = Conversation.shared.recent().count
         menu.addItem(item(n == 0 ? "New Conversation" : "New Conversation (forget \(n) turn\(n == 1 ? "" : "s"))", #selector(newConversation)))
         menu.addItem(.separator())

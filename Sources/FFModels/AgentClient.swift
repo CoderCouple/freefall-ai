@@ -83,7 +83,7 @@ public final class AgentClient: AgentBrain, @unchecked Sendable {
     public func start(task: String, screen: ScreenContext) {
         messages = [["role": "user", "content": [
             imageBlock(screen),
-            ["type": "text", "text": (Conversation.shared.promptText().map { $0 + "\n\n" } ?? "") + "Task: \(task)\n\n" + Self.observation(screen)],
+            ["type": "text", "text": Self.background() + "Task: \(task)\n\n" + Self.observation(screen)],
         ]]]
     }
 
@@ -98,6 +98,11 @@ public final class AgentClient: AgentBrain, @unchecked Sendable {
 
     private func imageBlock(_ s: ScreenContext) -> [String: Any] {
         ["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": s.jpeg.base64EncodedString()]]
+    }
+
+    /// Long-term memory and the current conversation, ahead of the task.
+    static func background() -> String {
+        [Memory.shared.promptText(), Conversation.shared.promptText()].compactMap { $0 }.map { $0 + "\n\n" }.joined()
     }
 
     static func observation(_ s: ScreenContext) -> String {
