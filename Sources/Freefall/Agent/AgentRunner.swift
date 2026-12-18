@@ -40,6 +40,23 @@ final class AgentRunner: ObservableObject {
     }
     private var pendingKey: String?
 
+    /// Every action that ran, newest last, with the app it ran in (ARCHITECTURE §9 undo journal).
+    struct JournalEntry {
+        let bundleID: String
+        let app: String
+        let action: AgentAction
+        /// Whether the app's own Undo can reverse it: typing and edits yes; opening apps or pages no.
+        var undoable: Bool {
+            switch action {
+            case .type, .click, .doubleClick: return true
+            case .key(let k): return !["escape", "esc", "tab", "up", "down", "left", "right", "pageup", "pagedown", "home", "end"].contains(k)
+            default: return false
+            }
+        }
+    }
+    @Published private(set) var journal: [JournalEntry] = []
+    @Published private(set) var undoing = false
+
     @Published private(set) var task = ""
     @Published private(set) var steps: [Step] = []
     @Published private(set) var running = false
@@ -63,6 +80,7 @@ final class AgentRunner: ObservableObject {
         }
         self.task = task
         taskGrants = []
+        journal = []
         steps = []
         result = nil
         running = true
@@ -177,7 +195,11 @@ final class AgentRunner: ObservableObject {
                     }
 
                     let before = Probe(screen)
+                    let actingApp = NSWorkspace.shared.frontmostApplication
                     let outcome = await Executor.perform(action, on: screen)
+                    if !outcome.hasPrefix("error") {
+                        journal.append(JournalEntry(bundleID: actingApp?.bundleIdentifier ?? "", app: actingApp?.localizedName ?? "", action: action))
+                    }
                     try await Task.sleep(nanoseconds: 650_000_000)        // let the UI settle
                     screen = try await ScreenReader.capture()
                     let change = Probe(screen).changes(from: before)
@@ -192,6 +214,30 @@ final class AgentRunner: ObservableObject {
         } catch {
             finish("Agent stopped: \(error.localizedDescription)", failed: true)
         }
+    }
+
+    /// Reverses the agent's work using each app's own Undo, newest first. Returns what it did.
+    func undoAll() async {
+        guard !running, !undoing else { return }
+        undoing = true
+        defer { undoing = false }
+        var undone = 0, skipped: [String] = []
+        for entry in journal.reversed() {
+            guard entry.undoable else { skipped.append(entry.action.summary); continue }
+            guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: entry.bundleID).first else {
+                skipped.append("\(entry.action.summary) (\(entry.app) is closed)"); continue
+            }
+            app.activate()
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            Executor.press(keyCode: CGKeyCode(Executor.keyCodes["z"]!), flags: .maskCommand)
+            undone += 1
+            try? await Task.sleep(nanoseconds: 150_000_000)
+        }
+        journal = []
+        var msg = undone > 0 ? "Undid \(undone) step\(undone == 1 ? "" : "s") with each app’s Undo." : "Nothing the apps could undo."
+        if !skipped.isEmpty { msg += " Not undoable: " + skipped.prefix(3).joined(separator: "; ") + (skipped.count > 3 ? "…" : "") }
+        result = msg
+        speak?(msg)
     }
 
     private func finish(_ text: String, asking: Bool = false, failed: Bool = false) {
@@ -367,6 +413,13 @@ struct AgentPanelView: View {
             HStack {
                 Text(run.running ? "Esc, or touching the mouse, stops it" : "Finished").font(.system(size: 11)).foregroundColor(Color(Brand.slate))
                 Spacer()
+                if !run.running, run.journal.contains(where: \.undoable) {
+                    Button { Task { await run.undoAll() } } label: {
+                        HStack(spacing: 6) { Image(systemName: "arrow.uturn.backward"); Text(run.undoing ? "Undoing…" : "Undo") }
+                            .font(.system(size: 12, weight: .semibold)).foregroundColor(Color(Brand.glacier))
+                            .padding(.horizontal, 12).frame(height: 28).background(Capsule().fill(Color(Brand.periwinkle).opacity(0.14)))
+                    }.buttonStyle(.plain).disabled(run.undoing)
+                }
                 if run.running {
                     Button { run.stop(reason: "Stopped.") } label: {
                         HStack(spacing: 6) { RoundedRectangle(cornerRadius: 2).stroke(red, lineWidth: 2).frame(width: 9, height: 9); Text("Stop") }
