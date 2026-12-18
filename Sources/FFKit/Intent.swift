@@ -16,7 +16,10 @@ public enum Intent: Equatable, Sendable {
 
     public static func classify(_ raw: String) -> Intent {
         var s = raw.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
-        if s.hasSuffix("?") { return .guide }
+        // "Can you open Chrome?" asks for an action despite the question mark.
+        let request = ["can you ", "could you ", "would you ", "will you "].contains(where: { s.hasPrefix($0) })
+        if s.hasSuffix("?"), !request { return .guide }
+        s = s.trimmingCharacters(in: CharacterSet(charactersIn: "?.! "))
         // "Show me how to…" is a request for guidance, not action.
         if s.hasPrefix("show me how") || s.hasPrefix("teach me") || s.hasPrefix("walk me through") { return .guide }
         for polite in ["please ", "can you ", "could you ", "would you ", "hey octopod ", "octopod ", "hey freefall ", "freefall ", "go ahead and ", "i want you to ", "i'd like you to "] where s.hasPrefix(polite) {
