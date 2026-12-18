@@ -61,6 +61,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Other AI agents ask Octopod before dangerous shell commands (once their hook is on).
         AgentGuard.shared.speak = { [weak self] text in self?.session.say(text) }
         AgentGuard.shared.start()
+        ScheduleRunner.shared.say = { [weak self] text in self?.session.say(text) }
+        ScheduleRunner.shared.start()
         CommandBar.shared.onOpen = { [weak self] in self?.session.startLooking() }
         if CommandBar.shared.installHotkey() == nil {
             Log.voiceError("Neither ⌥Space nor ⌃Space is free; open the command bar from the menu or tap right ⌥")
@@ -156,6 +158,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if Settings.shared.wakeWord, let problem = session.wake.problem { wakeItem.toolTip = problem; wakeItem.title = "Listen for “Octo” (unavailable)" }
         menu.addItem(wakeItem)
         menu.addItem(item("Search Files…  ⌃⌥F", #selector(openFiles)))
+        let jobs = Scheduler.shared.all.filter(\.enabled).count
+        menu.addItem(item(jobs == 0 ? "Routines…" : "Routines (\(jobs) scheduled)…", #selector(openRoutines)))
         let guarded = AgentGuard.shared.installed.map(\.name).sorted()
         menu.addItem(item(guarded.isEmpty ? "Agent Guard…" : "Agent Guard: \(guarded.joined(separator: ", "))…", #selector(openGuard)))
         menu.addItem(item("Search History…", #selector(openHistory)))
@@ -181,6 +185,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func toggleWake() { Settings.shared.wakeWord.toggle() }
     @objc private func openFiles() { FileSearchWindow.show() }
     @objc private func openGuard() { GuardWindow.show() }
+    @objc private func openRoutines() { RoutinesWindow.show() }
     @objc private func newConversation() { Conversation.shared.clear() }
     @objc private func openHistory() { HistoryWindow.show() }
     @objc private func openPermission(_ sender: NSMenuItem) {

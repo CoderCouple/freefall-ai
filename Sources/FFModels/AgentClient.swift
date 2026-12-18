@@ -23,6 +23,12 @@ public final class AgentClient: AgentBrain, @unchecked Sendable {
         case searchHistory(id: String, query: String)
         /// Find files on this Mac by what's in them.
         case searchFiles(id: String, query: String)
+        /// Read a saved skill's instructions.
+        case useSkill(id: String, name: String)
+        /// Save how to do something as a skill (the user approves it first).
+        case saveSkill(id: String, name: String, description: String, instructions: String)
+        /// Run a task later or on repeat (the user approves it first).
+        case schedule(id: String, when: String, task: String)
     }
 
     let apiKey: String
@@ -90,6 +96,22 @@ public final class AgentClient: AgentBrain, @unchecked Sendable {
         ["name": "search_files",
          "description": "Find files on this Mac by what's in them (PDF pages, documents, code, text in screenshots). Returns paths and matching passages; open one with open_url using a file:// URL.",
          "input_schema": ["type": "object", "properties": ["query": ["type": "string"]], "required": ["query"]]],
+        ["name": "use_skill",
+         "description": "Load the instructions of one of the user's saved skills (listed in the first message) before doing a task it covers.",
+         "input_schema": ["type": "object", "properties": ["name": ["type": "string"]], "required": ["name"]]],
+        ["name": "save_skill",
+         "description": "Save how to do something as a reusable skill, only when the user asks you to remember how to do it. The user approves it.",
+         "input_schema": ["type": "object", "properties": [
+            "name": ["type": "string", "description": "short-kebab-name"],
+            "description": ["type": "string", "description": "One line: when to use it."],
+            "instructions": ["type": "string", "description": "Markdown steps, specific to the user's apps."]],
+          "required": ["name", "description", "instructions"]]],
+        ["name": "schedule_task",
+         "description": "Run a task later or repeatedly, only when the user asks for it. The user approves it.",
+         "input_schema": ["type": "object", "properties": [
+            "when": ["type": "string", "description": "e.g. every weekday at 8:30, every day at 9am, every 2 hours, tomorrow at 7pm, in 20 minutes"],
+            "task": ["type": "string", "description": "What to do, as the user would say it."]],
+          "required": ["when", "task"]]],
         ["name": "ask_user",
          "description": "Ask the user one question and stop.",
          "input_schema": ["type": "object", "properties": ["question": ["type": "string"]], "required": ["question"]]],
@@ -118,7 +140,7 @@ public final class AgentClient: AgentBrain, @unchecked Sendable {
 
     /// Long-term memory and the current conversation, ahead of the task.
     static func background() -> String {
-        [Memory.shared.promptText(), Conversation.shared.promptText()].compactMap { $0 }.map { $0 + "\n\n" }.joined()
+        [Memory.shared.promptText(), Skills.shared.promptText(), Conversation.shared.promptText()].compactMap { $0 }.map { $0 + "\n\n" }.joined()
     }
 
     static func observation(_ s: ScreenContext) -> String {
@@ -184,6 +206,11 @@ public final class AgentClient: AgentBrain, @unchecked Sendable {
         case "ask_user": return .askUser(id: id, question: (input["question"] as? String) ?? "Can you tell me more?")
         case "search_history": return .searchHistory(id: id, query: (input["query"] as? String) ?? "")
         case "search_files": return .searchFiles(id: id, query: (input["query"] as? String) ?? "")
+        case "use_skill": return .useSkill(id: id, name: (input["name"] as? String) ?? "")
+        case "save_skill":
+            return .saveSkill(id: id, name: (input["name"] as? String) ?? "", description: (input["description"] as? String) ?? "",
+                              instructions: (input["instructions"] as? String) ?? "")
+        case "schedule_task": return .schedule(id: id, when: (input["when"] as? String) ?? "", task: (input["task"] as? String) ?? "")
         default: return .invalid(id: id, reason: "Unknown tool \(name).")
         }
     }

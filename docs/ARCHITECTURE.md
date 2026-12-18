@@ -214,6 +214,10 @@ Indicators: the notch island always shows when the mic is on, when a screenshot 
 | Voice | Kokoro on device → ElevenLabs → system voice |
 | Models | Claude (default) or Ollama on device for Guide/Live |
 | Phone | FFBridge merged; Mac bridge, pairing and approvals wired |
+| Five pillars | 1 Guide explanations (Clicky-style) · 2 Hermes-style agent: skills (SKILL.md, `use_skill`/`save_skill`), scheduled tasks (`Scheduler`, voice or `schedule_task`, Hermes catch-up window), recipes from tasks that worked · 3 File search (`FileIndex`: FTS5 + Ollama/Apple embeddings, PDF pages, OCR, ⌃⌥F, `search_files`) · 4 Live action: on-device listening during agent runs to steer, stop or approve by voice · 5 Agent Guard: Claude Code / Cursor hooks ask Octopod before dangerous shell commands (`CommandRisk`) |
+| Agent tools | menus by title, window placement, volume (also instant commands), Vision text fallback for thin AX trees, text-field values |
+| Wake word | "Octo…" on-device only, paused while Octopod listens, talks or works |
+| Not yet | MCP tools, Codex/Gemini CLI guard hooks, audio/video in file search |
 
 ## 16. Build order
 

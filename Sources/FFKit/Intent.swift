@@ -18,7 +18,7 @@ public enum Intent: Equatable, Sendable {
     /// Speech puts commas after them, so punctuation between words is skipped too.
     public static func stripLead(_ raw: String) -> Substring {
         let lead: Set<String> = ["hey", "hi", "hello", "ok", "okay", "so", "um", "uh", "yo", "alright", "right", "now",
-                                 "octopod", "freefall", "please", "can", "could", "would", "will", "you", "and",
+                                 "octopod", "octo", "freefall", "please", "can", "could", "would", "will", "you", "and",
                                  "just", "kindly"]
         let phrases = ["go ahead and ", "i want you to ", "i'd like you to ", "i need you to "]
         var s = Substring(raw)

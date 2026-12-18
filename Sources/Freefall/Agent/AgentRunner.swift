@@ -221,6 +221,34 @@ final class AgentRunner: ObservableObject {
                     let hits = await Task.detached { FileIndex.shared.search(query, limit: 8) }.value
                     client.report(toolUseID: id, result: withSteering(FileIndex.promptText(hits)), isError: false, screen: nil)
                     continue
+                case .useSkill(let id, let name):
+                    let s = Skills.shared.get(name)
+                    if s != nil { steps.append(Step(note: "Using skill “\(name)”", status: .done)) }
+                    client.report(toolUseID: id, result: withSteering(s.map { "Skill \($0.name) (the user's saved instructions):\n\($0.body)" }
+                                  ?? "No skill called \(name). Available: \(Skills.shared.all().map(\.name).joined(separator: ", "))"),
+                                  isError: s == nil, screen: nil)
+                    continue
+                case .saveSkill(let id, let name, let desc, let body):
+                    let ok = await requestApproval(summary: "Save a skill “\(name)”", detail: desc)
+                    var result = "denied: the user didn't want this saved."
+                    if ok {
+                        do { let s = try Skills.shared.save(name: name, description: desc, body: body); result = "saved skill \(s.name)"
+                             steps.append(Step(note: "Saved skill “\(s.name)”", status: .done)) }
+                        catch { result = "error: \(error.localizedDescription)" }
+                    }
+                    client.report(toolUseID: id, result: withSteering(result), isError: !ok, screen: nil)
+                    continue
+                case .schedule(let id, let when, let what):
+                    guard let parsed = ScheduleParser.parse("\(when) \(what)") else {
+                        client.report(toolUseID: id, result: "error: couldn't read “\(when)”. Try e.g. “every weekday at 8:30” or “tomorrow at 7pm”.", isError: true, screen: nil)
+                        continue
+                    }
+                    let job = ScheduledJob(task: parsed.task, rule: parsed.rule)
+                    let ok = await requestApproval(summary: "Schedule “\(job.task)” \(job.rule.summary)", detail: "Runs as an agent task; approvals still apply.")
+                    if ok { Scheduler.shared.add(job); steps.append(Step(note: "Scheduled: \(job.task), \(job.rule.summary)", status: .done)) }
+                    client.report(toolUseID: id, result: withSteering(ok ? "scheduled: \(job.task), \(job.rule.summary)" : "denied: the user didn't want this scheduled."),
+                                  isError: !ok, screen: nil)
+                    continue
                 case .invalid(let id, let reason):
                     client.report(toolUseID: id, result: "error: \(reason)", isError: true, screen: screen)
                     continue

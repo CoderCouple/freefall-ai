@@ -130,6 +130,40 @@ enum SelfTest {
         check("live: 'go ahead' approves", AgentRunner.isYes("go ahead"))
         check("live: 'No.' denies", AgentRunner.isNo("No."))
         check("live: 'no, the other one' isn't a denial", !AgentRunner.isNo("no, the other one"))
+        do {
+            var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+            let now = c.date(from: DateComponents(year: 2026, month: 12, day: 18, hour: 10))!   // a Friday
+            let a = ScheduleParser.parse("Octo, every weekday at 8:30 open my calendar", now: now, cal: c)
+            check("schedule: weekdays 8:30", a?.rule == .weekdays(hour: 8, minute: 30) && a?.task == "open my calendar")
+            let b = ScheduleParser.parse("summarize my unread mail every day at 9am", now: now, cal: c)
+            check("schedule: task first, daily 9", b?.rule == .daily(hour: 9, minute: 0) && b?.task == "summarize my unread mail")
+            check("schedule: 'every monday at 10'", ScheduleParser.parse("every monday at 10 open Linear", now: now, cal: c)?.rule == .weekly(weekday: 2, hour: 10, minute: 0))
+            check("schedule: 'every 2 hours'", ScheduleParser.parse("check my email every 2 hours", now: now, cal: c)?.rule == .every(minutes: 120))
+            check("schedule: 'tomorrow at 7pm'", ScheduleParser.parse("tomorrow at 7pm open Netflix", now: now, cal: c)?.rule == .once(c.date(from: DateComponents(year: 2026, month: 12, day: 19, hour: 19))!))
+            check("schedule: '3' means 3 pm", ScheduleParser.hm("3")! == (15, 0))
+            check("schedule: plain request isn't one", ScheduleParser.parse("open my calendar", now: now, cal: c) == nil)
+            let next = ScheduledJob.next(.weekdays(hour: 8, minute: 30), after: now, cal: c)!
+            check("schedule: weekday from Friday skips to Monday", c.component(.weekday, from: next) == 2)
+            let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("sched-\(UUID()).json")
+            let s = Scheduler(file: tmp)
+            var j = ScheduledJob(task: "open my calendar", rule: .daily(hour: 9, minute: 0), now: now)
+            j.nextRun = now.addingTimeInterval(-60); s.add(j)
+            var late = ScheduledJob(task: "old thing", rule: .daily(hour: 9, minute: 0), now: now)
+            late.nextRun = now.addingTimeInterval(-5 * 3600); s.add(late)
+            let due = s.takeDue(now: now)
+            check("schedule: a minute late still runs; five hours late waits", due.map(\.task) == ["open my calendar"])
+            check("schedule: both moved to tomorrow", s.all.allSatisfy { $0.nextRun > now })
+            try? FileManager.default.removeItem(at: tmp)
+        }
+        do {
+            let dir = FileManager.default.temporaryDirectory.appendingPathComponent("skills-\(UUID())")
+            let k = Skills(dir: dir)
+            try? k.save(name: "Weekly Report", description: "Make the Friday report in Numbers", body: "1. Open Numbers\n2. Duplicate last week's sheet")
+            check("skills: saved and listed", k.all().first?.name == "weekly-report" && k.get("weekly report")?.body.contains("Numbers") == true)
+            check("skills: refuses secrets", (try? k.save(name: "x", description: "y", body: "password: hunter2")) == nil)
+            check("skills: prompt lists it", k.promptText()?.contains("weekly-report: Make the Friday report") == true)
+            try? FileManager.default.removeItem(at: dir)
+        }
         check("questions go to the model", QuickCommand.match("where is the share button?") == nil)
         check("long requests go to the model", QuickCommand.match("open the settings for notifications and sounds") == nil)
         check("finds Safari on disk", AppFinder.find("safari")?.lastPathComponent == "Safari.app")
@@ -290,6 +324,7 @@ enum SelfTest {
                     case .text(let t): print("turn \(turn) [\(ms) ms]: text — \(t)")
                     case .searchHistory(_, let q): print("turn \(turn) [\(ms) ms]: searches history — \(q)")
                     case .searchFiles(_, let q): print("turn \(turn) [\(ms) ms]: searches files — \(q)")
+                    case .useSkill, .saveSkill, .schedule: print("turn \(turn) [\(ms) ms]: \(step)")
                     case .invalid(_, let r): print("turn \(turn) [\(ms) ms]: invalid — \(r)"); code = 1
                     }
                     if case .act = step { continue } else { break }

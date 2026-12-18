@@ -341,6 +341,15 @@ final class LiveSession {
         lastCommand = question
         if let m = MemoryCommand.match(question) { handleMemory(m, question); continueLive(); return }
         if let command = QuickCommand.match(question), run(command) { continueLive(); return }
+        // "Every weekday at 8:30 open my calendar": the user's own words, so it's saved straight away.
+        if let s = ScheduleParser.parse(question) {
+            let job = ScheduledJob(task: s.task, rule: s.rule)
+            Scheduler.shared.add(job)
+            let msg = "Okay. \(job.rule.summary.prefix(1).uppercased() + job.rule.summary.dropFirst()), I'll \(job.task.prefix(1).lowercased() + job.task.dropFirst())."
+            done(msg)
+            if settings.speakReplies { voice.enqueue(msg) }
+            continueLive(); return
+        }
         // "Find the PDF about my lease": search files by what's in them.
         if let q = FileQuery.detect(question) { findFiles(q); continueLive(); return }
         // "Open Notes and write a shopping list" is a job, not a question: hand it to the agent.
