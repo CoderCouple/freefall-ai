@@ -79,7 +79,14 @@ public enum Policy {
             if let label = c.targetLabel, matchesRisky(label) { return .ask("Click “\(label)” in \(c.app)") }
             return .allow
 
-        case .openApp, .openURL, .scroll, .wait:
+        case .menu(let path):
+            // A menu command is a click on its last item: same tripwire, plus Quit.
+            let item = path.last ?? ""
+            if systemSettings.contains(c.bundleID) { return .ask("Change a setting in \(c.app): “\(path.joined(separator: " › "))”") }
+            if matchesRisky(item) || item.lowercased().hasPrefix("quit") { return .ask("Choose “\(path.joined(separator: " › "))” in \(c.app)") }
+            return .allow
+
+        case .openApp, .openURL, .scroll, .wait, .window, .volume:
             return .allow
         }
     }

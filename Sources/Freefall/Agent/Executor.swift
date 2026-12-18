@@ -83,6 +83,10 @@ enum Executor {
         case .wait(let s):
             try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000))
             return "waited \(s) s"
+
+        case .menu(let path): return SystemControl.chooseMenu(path)
+        case .window(let p): return SystemControl.place(p)
+        case .volume(let v): return SystemControl.volume(v)
         }
     }
 

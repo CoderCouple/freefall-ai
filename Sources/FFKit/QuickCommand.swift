@@ -5,6 +5,8 @@ import Foundation
 public enum QuickCommand: Equatable, Sendable {
     case openApp(String)
     case openURL(URL)
+    case window(WindowPlace)
+    case volume(VolumeChange)
 
     public static func match(_ raw: String) -> QuickCommand? {
         // Speech adds punctuation and capitals: "Open Safari."
@@ -12,6 +14,13 @@ public enum QuickCommand: Equatable, Sendable {
         // "Hey, can you open Chrome?" is a request, not a question.
         let s = String(Intent.stripLead(trimmed))
         let lower = s.lowercased()
+        // Windows and sound: "move this window to the left", "maximize", "volume 30", "mute".
+        let words = lower.split(separator: " ")
+        if words.count <= 8, lower.contains("window") || ["maximize", "minimize", "maximise", "minimise"].contains(where: { lower.hasPrefix($0) }),
+           ["move", "put", "snap", "send", "maxim", "minim", "center", "centre", "make", "window"].contains(where: { lower.hasPrefix($0) }),
+           let p = WindowPlace.parse(lower) { return .window(p) }
+        if words.count <= 6, lower.contains("volume") || ["mute", "unmute", "mute sound", "unmute sound"].contains(lower),
+           let v = VolumeChange.parse(lower) { return .volume(v) }
         var rest: Substring?
         for verb in ["please open ", "open up ", "open ", "launch ", "start ", "switch to ", "go to ", "visit ", "navigate to "] where lower.hasPrefix(verb) {
             rest = s.dropFirst(verb.count)

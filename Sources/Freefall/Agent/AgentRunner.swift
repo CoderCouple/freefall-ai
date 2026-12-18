@@ -261,6 +261,10 @@ final class AgentRunner: ObservableObject {
         if !apps.isEmpty { outcome += "In: " + apps.joined(separator: ", ") + ". " }
         outcome += "Result: " + text
         Conversation.shared.add(.agent, request: task, outcome: outcome)
+        // Every step worked and nothing was refused: keep the path for next time.
+        if !failed, !asking, !did.isEmpty, !steps.contains(where: { $0.status == .failed || $0.status == .denied }) {
+            Recipes.shared.save(task: task, steps: did, apps: apps)
+        }
         // Something worth remembering? Only ever a suggestion until the user keeps it.
         if !failed, !did.isEmpty {
             let s = Settings.shared

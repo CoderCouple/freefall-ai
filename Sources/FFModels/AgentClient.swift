@@ -45,7 +45,10 @@ public final class AgentClient: AgentBrain, @unchecked Sendable {
 
     After every action you get a new screenshot and what changed. Check it before the next step; if nothing \
     changed, try a different way instead of repeating. Use open_app and open_url instead of clicking through the \
-    Dock. Keep tasks short: stop and call done when finished.
+    Dock. Prefer menu (e.g. "Format > Font > Bold") over hunting for toolbar buttons: it works even when the menu \
+    is closed, and an error lists the real item names. Use window to arrange windows and volume for sound. \
+    Elements with t ids were read from the pixels (the app exposes no accessibility info): click them by id. \
+    Keep tasks short: stop and call done when finished.
 
     Never enter passwords, payment or card details, or personal data the user didn't give you. Some actions \
     (sending, buying, deleting, running commands, changing settings) need the user's approval; if they deny one, \
@@ -61,7 +64,7 @@ public final class AgentClient: AgentBrain, @unchecked Sendable {
          "input_schema": [
             "type": "object",
             "properties": [
-                "action": ["type": "string", "enum": ["click", "double_click", "right_click", "type", "key", "scroll", "open_app", "open_url", "wait"]],
+                "action": ["type": "string", "enum": ["click", "double_click", "right_click", "type", "key", "scroll", "open_app", "open_url", "wait", "menu", "window", "volume"]],
                 "element": ["type": "string", "description": "Element id like e12 (preferred target)."],
                 "x": ["type": "number"], "y": ["type": "number"],
                 "text": ["type": "string", "description": "For type."],
@@ -69,6 +72,9 @@ public final class AgentClient: AgentBrain, @unchecked Sendable {
                 "keys": ["type": "string", "description": "For key: e.g. cmd+t, escape, tab, cmd+shift+n."],
                 "direction": ["type": "string", "enum": ["up", "down", "left", "right"]],
                 "app": ["type": "string"], "url": ["type": "string"], "seconds": ["type": "number"],
+                "path": ["type": "string", "description": "For menu: menu bar titles joined by >, e.g. File > Export as PDF…"],
+                "position": ["type": "string", "enum": WindowPlace.allCases.map(\.rawValue), "description": "For window: where to put the front window."],
+                "level": ["type": "string", "description": "For volume: up, down, mute, unmute, or 0-100."],
                 "note": ["type": "string", "description": "Short reason shown to the user."],
             ],
             "required": ["action", "note"],
@@ -88,7 +94,7 @@ public final class AgentClient: AgentBrain, @unchecked Sendable {
     public func start(task: String, screen: ScreenContext) {
         messages = [["role": "user", "content": [
             imageBlock(screen),
-            ["type": "text", "text": Self.background() + "Task: \(task)\n\n" + Self.observation(screen)],
+            ["type": "text", "text": Self.background() + (Recipes.shared.promptText(for: task) ?? "") + "Task: \(task)\n\n" + Self.observation(screen)],
         ]]]
     }
 

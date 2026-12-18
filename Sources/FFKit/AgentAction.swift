@@ -13,6 +13,10 @@ public enum AgentAction: Equatable, Sendable {
     case openApp(String)
     case openURL(URL)
     case wait(seconds: Double)
+    /// A menu bar command by its titles, e.g. ["File", "Export as PDF…"]. Works without seeing the menu.
+    case menu([String])
+    case window(WindowPlace)
+    case volume(VolumeChange)
 
     public enum Target: Equatable, Sendable {
         case element(String)           // an element id from the screen snapshot ("e12")
@@ -39,6 +43,10 @@ public enum AgentAction: Equatable, Sendable {
         case .openApp(let a): return "Open \(a)"
         case .openURL(let u): return "Open \(u.host ?? u.absoluteString)"
         case .wait(let s): return "Wait \(s) s"
+        case .menu(let path): return "Choose " + path.joined(separator: " › ")
+        case .window(let p): return p == .maximize ? "Maximize the window" : p == .minimize ? "Minimize the window"
+            : "Move the window to the \(p.rawValue.replacingOccurrences(of: "_", with: " "))"
+        case .volume(let v): return v.summary
         }
     }
 
@@ -81,6 +89,16 @@ public enum AgentAction: Equatable, Sendable {
             if !s.contains("://") { s = "https://" + s }
             guard let u = URL(string: s), ["http", "https"].contains(u.scheme?.lowercased() ?? "") else { return nil }
             return .openURL(u)
+        case "menu":
+            let path = (input["path"] as? String ?? "").components(separatedBy: CharacterSet(charactersIn: ">›/"))
+                .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            guard (2...5).contains(path.count) else { return nil }
+            return .menu(path)
+        case "window":
+            return WindowPlace.parse(input["position"] as? String ?? "").map { .window($0) }
+        case "volume":
+            let v = input["level"].map { "\($0)" } ?? ""
+            return VolumeChange.parse(v).map { .volume($0) }
         case "wait":
             return .wait(seconds: min(5, max(0.2, (input["seconds"] as? NSNumber)?.doubleValue ?? 1)))
         default: return nil

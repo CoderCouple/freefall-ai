@@ -458,6 +458,14 @@ final class LiveSession {
             NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
             done("Opening \(app.deletingPathExtension().lastPathComponent)")
             return true
+        case .window(let p):
+            let r = SystemControl.place(p)
+            done(r.hasPrefix("error") ? String(r.dropFirst(7)) : AgentAction.window(p).summary)
+            return true
+        case .volume(let v):
+            let r = SystemControl.volume(v)
+            done(r.hasPrefix("error") ? String(r.dropFirst(7)) : r.prefix(1).uppercased() + r.dropFirst())
+            return true
         }
     }
 

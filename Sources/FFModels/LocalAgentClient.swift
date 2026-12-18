@@ -18,7 +18,7 @@ public final class LocalAgentClient: AgentBrain, @unchecked Sendable {
     public func start(task: String, screen: ScreenContext) {
         messages = [
             ["role": "system", "content": AgentClient.system + "\nCall exactly one tool in every reply. Never answer with plain text."],
-            ["role": "user", "content": AgentClient.background() + "Task: \(task)\n\n" + AgentClient.observation(screen),
+            ["role": "user", "content": AgentClient.background() + (Recipes.shared.promptText(for: task) ?? "") + "Task: \(task)\n\n" + AgentClient.observation(screen),
              "images": [screen.jpeg.base64EncodedString()]],
         ]
     }

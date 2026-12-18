@@ -59,7 +59,11 @@ public enum ScreenReader {
         else { throw Failure.captureFailed("could not encode image") }
 
         let front = NSWorkspace.shared.frontmostApplication
-        let (elements, title) = front.map { readElements(pid: $0.processIdentifier, within: bounds) } ?? ([], "")
+        var (elements, title) = front.map { readElements(pid: $0.processIdentifier, within: bounds) } ?? ([], "")
+        // A thin accessibility tree (menu bar aside) means the app draws its own UI: read the text off the pixels.
+        if elements.filter({ $0.role != "menubaritem" }).count < TextRecognizer.thinTree {
+            elements += TextRecognizer.elements(in: cg, bounds: bounds)
+        }
         return ScreenContext(displayBounds: bounds, jpeg: jpeg, imageSize: CGSize(width: cg.width, height: cg.height),
                              elements: elements, appName: front?.localizedName ?? "", windowTitle: title, mouse: mouse)
     }
@@ -114,8 +118,15 @@ public enum ScreenReader {
     }
 
     private static func label(of el: AXUIElement, role: String) -> String? {
+        // Text fields show what's in them too ("Address and search bar" = "youtube.com"), so the
+        // agent can read a browser's address or check what it typed. Never for password fields.
+        let editable = ["AXTextField", "AXSearchField", "AXComboBox", "AXTextArea"].contains(role)
+            && (attr(el, kAXSubroleAttribute) as String?) != "AXSecureTextField"
         for a in [kAXTitleAttribute, kAXDescriptionAttribute, kAXHelpAttribute] {
-            if let s: String = attr(el, a), let t = clean(s) { return t }
+            if let s: String = attr(el, a), let t = clean(s) {
+                if editable, let v: String = attr(el, kAXValueAttribute), let value = clean(v), value != t { return "\(t)\" = \"\(value)" }
+                return t
+            }
         }
         if ["AXStaticText", "AXHeading", "AXTextField", "AXSearchField", "AXCell"].contains(role),
            let s: String = attr(el, kAXValueAttribute), let t = clean(s) { return t }
