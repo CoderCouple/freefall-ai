@@ -396,7 +396,7 @@ struct OrbView: View {
                                          center: .init(x: 0.5, y: 0.3), startRadius: 2, endRadius: size * 0.7))
                     .frame(width: size, height: size)
                     .shadow(color: .black.opacity(0.4), radius: 6, y: 3)
-                OctopusView(mood: mood(look: look, time: time), ink: peri, paper: Color(Brand.obsidian),
+                OctopusView(mood: mood(look: look, time: time), ink: .white, paper: Color(Brand.obsidian),
                             blink: blink(time: time, look: look), talk: look == .speaking ? CGFloat(abs(sin(time * 11))) : 0,
                             time: time, gaze: model.gaze)
                     .frame(width: size * 0.64, height: size * 0.64)
