@@ -31,6 +31,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // so the first reply doesn't wait for it.
         Task { await KokoroServer.shared.startIfInstalled() }
 
+        // Paired iPhones can ask and stop; their commands go through the same session.
+        PhoneBridge.shared.onAsk = { [weak self] text in self?.session.ask(text) }
+        PhoneBridge.shared.onStop = { [weak self] in self?.session.interrupt() }
+        Task { await PhoneBridge.shared.start() }
+
         // The guide asks for each permission with an explanation, instead of a burst of system prompts.
         if Onboarding.isNeeded { Onboarding.show() }
     }
@@ -80,6 +85,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for missing in Permissions.missing() {
             menu.addItem(item("⚠︎ Allow \(missing.name)…", #selector(openGuide)))
         }
+        menu.addItem(item(PhoneBridge.shared.connected.isEmpty ? "Pair iPhone…" : "iPhone connected · Pair another…", #selector(pairPhone)))
         menu.addItem(item("Setup Guide…", #selector(openGuide)))
         menu.addItem(item("Settings…", #selector(openSettings), key: ","))
         menu.addItem(.separator())
@@ -96,6 +102,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func typeQuestion() { session.openPrompt() }
     @objc private func openSettings() { SettingsWindow.show() }
     @objc private func openGuide() { Onboarding.show() }
+    @objc private func pairPhone() { PairWindow.show() }
     @objc private func openPermission(_ sender: NSMenuItem) {
         if let url = sender.representedObject as? URL { NSWorkspace.shared.open(url) }
     }

@@ -14,6 +14,8 @@
 	<key>LSUIElement</key><true/>
 	<key>NSHighResolutionCapable</key><true/>
 	<key>NSMicrophoneUsageDescription</key><string>Freefall listens only while you hold the right Option key.</string>
+	<key>NSLocalNetworkUsageDescription</key><string>Freefall talks to your paired iPhone over your local network, end-to-end encrypted.</string>
+	<key>NSBonjourServices</key><array><string>_freefall._tcp</string></array>
 	<key>NSSpeechRecognitionUsageDescription</key><string>Freefall turns what you say into text on this Mac.</string>
 </dict>
 </plist>

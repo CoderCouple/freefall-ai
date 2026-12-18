@@ -120,7 +120,8 @@ final class LiveSession {
         }
     }
 
-    private func interrupt() {
+    /// Stops listening, speaking and pointing. Also what the phone's Stop button does.
+    func interrupt() {
         work?.cancel(); work = nil
         if listening { listener.cancel(); listening = false }
         speaker.stop()
@@ -173,6 +174,7 @@ final class LiveSession {
                 guard let answer, !Task.isCancelled else { return }
                 Log.timing("answer complete", since: t0)
                 self.recent = Array((self.recent + [Exchange(question: question, answer: answer.speech)]).suffix(4))
+                PhoneBridge.shared.send(.answer(speech: answer.speech))
                 if !pointed {
                     self.companion.setMood(.idle, caption: answer.speech)
                     self.activity.set(.answering, answer.speech)

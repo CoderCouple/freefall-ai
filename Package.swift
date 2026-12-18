@@ -25,7 +25,7 @@ let package = Package(
         ),
         .executableTarget(
             name: "Freefall",
-            dependencies: ["FreefallCore"],
+            dependencies: ["FreefallCore", "FFBridge"],
             path: "Sources/Freefall"
         ),
         // Phone bridge: wire protocol, pairing, encrypted session, Network.framework transport.
