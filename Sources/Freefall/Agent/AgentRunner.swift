@@ -67,6 +67,10 @@ final class AgentRunner: ObservableObject {
     private var work: Task<Void, Never>?
     private var approvalWaiter: CheckedContinuation<Bool, Never>?
     private var overrideMonitors: [Any] = []
+    /// Live action (Skydive-style): while it works, Octopod keeps listening. "Stop" stops,
+    /// "yes"/"no" answers an approval, anything else changes the plan at the next step.
+    private let ears = WakeWord(requiresWakeWord: false)
+    private var steering: [String] = []
     static let maxSteps = 30
 
     // MARK: Control
@@ -91,12 +95,15 @@ final class AgentRunner: ObservableObject {
         result = nil
         running = true
         AgentPanel.show()
+        steering = []
+        startListening()
         work = Task { await run(task, client: brain) }
     }
 
     func stop(reason: String?) {
         guard running || work != nil else { return }
         work?.cancel(); work = nil
+        ears.setActive(false)
         resolveApproval(false)
         removeOverrideMonitors()
         if running, let reason {
@@ -129,6 +136,50 @@ final class AgentRunner: ObservableObject {
         resolveApproval(ok)
     }
 
+    // MARK: Listening while working
+
+    private func startListening() {
+        guard Settings.shared.listenWhileWorking, ears.problem == nil else { return }
+        ears.onHeard = { t in Activity.shared.set(.listening, t) }
+        ears.onCommand = { [weak self] t in Task { @MainActor in self?.heard(t) } }
+        ears.setActive(true)
+    }
+
+    nonisolated static func isStop(_ t: String) -> Bool {
+        let s = t.lowercased().trimmingCharacters(in: CharacterSet.letters.inverted)
+        return ["stop", "stop it", "stop that", "cancel", "abort", "halt", "never mind", "nevermind", "wait stop", "stop stop",
+                "octo stop", "okay stop", "no stop"].contains(s) || s.hasPrefix("stop ")
+    }
+    nonisolated static func isYes(_ t: String) -> Bool {
+        ["yes", "yeah", "yep", "allow", "allow it", "go ahead", "do it", "okay", "ok", "sure", "approve", "yes please"]
+            .contains(t.lowercased().trimmingCharacters(in: CharacterSet.letters.union(.whitespaces).inverted).trimmingCharacters(in: .whitespaces))
+    }
+    nonisolated static func isNo(_ t: String) -> Bool {
+        ["no", "nope", "don't", "dont", "deny", "no thanks", "don't do it", "block", "no way"]
+            .contains(t.lowercased().trimmingCharacters(in: CharacterSet.letters.union(.whitespaces).union(CharacterSet(charactersIn: "'")).inverted).trimmingCharacters(in: .whitespaces))
+    }
+
+    private func heard(_ text: String) {
+        guard running else { return }
+        if Self.isStop(text) { stop(reason: "Stopped. You said “\(text)”."); speak?("Stopped."); return }
+        if approval != nil {
+            if Self.isYes(text) { resolveApproval(true); return }
+            if Self.isNo(text) { resolveApproval(false); return }
+        }
+        steering.append(text)
+        steps.append(Step(note: "You: \(text)", status: .done))
+        Activity.shared.set(.thinking, "Got it: \(text)")
+    }
+
+    /// What the user said since the last step, for the model; empties the queue.
+    private func withSteering(_ result: String) -> String {
+        guard !steering.isEmpty else { return result }
+        let said = steering.map { "“\($0)”" }.joined(separator: " then ")
+        steering = []
+        return result + "\n\nWhile you were working, the user said: \(said). This is the user speaking to you directly: " +
+            "follow it, and where it conflicts with the original task, it wins."
+    }
+
     // MARK: Loop
 
     private func run(_ task: String, client: AgentBrain) async {
@@ -147,7 +198,11 @@ final class AgentRunner: ObservableObject {
 
                 switch step {
                 case .done(let id, let summary):
-                    _ = id
+                    // They said something the model hasn't seen yet: let it act on that first.
+                    if !steering.isEmpty {
+                        client.report(toolUseID: id, result: withSteering("Not finished yet."), isError: false, screen: screen)
+                        continue
+                    }
                     finish(summary)
                     return
                 case .text(let text):
@@ -159,12 +214,12 @@ final class AgentRunner: ObservableObject {
                 case .searchHistory(let id, let query):
                     Activity.shared.set(.thinking, "Searching history for “\(query)”…")
                     let hits = TranscriptStore.shared.search(query, limit: 5)
-                    client.report(toolUseID: id, result: TranscriptStore.promptText(hits) ?? "No past conversations match “\(query)”.", isError: false, screen: nil)
+                    client.report(toolUseID: id, result: withSteering(TranscriptStore.promptText(hits) ?? "No past conversations match “\(query)”."), isError: false, screen: nil)
                     continue
                 case .searchFiles(let id, let query):
                     Activity.shared.set(.thinking, "Searching files for “\(query)”…")
                     let hits = await Task.detached { FileIndex.shared.search(query, limit: 8) }.value
-                    client.report(toolUseID: id, result: FileIndex.promptText(hits), isError: false, screen: nil)
+                    client.report(toolUseID: id, result: withSteering(FileIndex.promptText(hits)), isError: false, screen: nil)
                     continue
                 case .invalid(let id, let reason):
                     client.report(toolUseID: id, result: "error: \(reason)", isError: true, screen: screen)
@@ -206,7 +261,7 @@ final class AgentRunner: ObservableObject {
                     }
                     if case .deny(let why) = verdict {
                         if steps[i].status != .denied { steps[i].status = .denied }
-                        client.report(toolUseID: id, result: "denied: \(why). Do not try another way to do the same thing.", isError: true, screen: screen)
+                        client.report(toolUseID: id, result: withSteering("denied: \(why). Do not try another way to do the same thing."), isError: true, screen: screen)
                         continue
                     }
 
@@ -221,7 +276,7 @@ final class AgentRunner: ObservableObject {
                     let change = Probe(screen).changes(from: before)
                     let failed = outcome.hasPrefix("error")
                     steps[i].status = failed ? .failed : .done
-                    client.report(toolUseID: id, result: "\(outcome) → \(change)", isError: failed, screen: screen)
+                    client.report(toolUseID: id, result: withSteering("\(outcome) → \(change)"), isError: failed, screen: screen)
                 }
             }
             finish("I stopped after \(Self.maxSteps) steps without finishing. Tell me how you'd like to continue.")
@@ -257,6 +312,7 @@ final class AgentRunner: ObservableObject {
     }
 
     private func finish(_ text: String, asking: Bool = false, failed: Bool = false) {
+        ears.setActive(false)
         result = text
         // Remember what was done, in which apps, so the next request can refer to it.
         let did = steps.filter { $0.status == .done }.map(\.note)

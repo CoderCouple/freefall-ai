@@ -12,6 +12,8 @@ public final class Settings: ObservableObject {
     @Published public var speakReplies: Bool { didSet { defaults.set(speakReplies, forKey: "speakReplies") } }
     /// Say "Octo…" to start without a key. Listens on-device only.
     @Published public var wakeWord: Bool { didSet { defaults.set(wakeWord, forKey: "wakeWord") } }
+    /// While the agent works, keep listening so the user can steer or stop it by talking.
+    @Published public var listenWhileWorking: Bool { didSet { defaults.set(listenWhileWorking, forKey: "listenWhileWorking") } }
     @Published public var voiceIdentifier: String { didSet { defaults.set(voiceIdentifier, forKey: "voiceIdentifier") } }
 
     public static let defaultModel = "claude-opus-5-5"
@@ -26,6 +28,7 @@ public final class Settings: ObservableObject {
         effort = defaults.string(forKey: "effort") ?? "low"
         speakReplies = defaults.object(forKey: "speakReplies") as? Bool ?? true
         wakeWord = defaults.object(forKey: "wakeWord") as? Bool ?? true
+        listenWhileWorking = defaults.object(forKey: "listenWhileWorking") as? Bool ?? true
         voiceIdentifier = defaults.string(forKey: "voiceIdentifier") ?? ""
         elevenLabsVoiceID = defaults.string(forKey: "elevenLabsVoiceID") ?? ""
         kokoroVoice = defaults.string(forKey: "kokoroVoice") ?? "bm_daniel"

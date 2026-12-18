@@ -145,6 +145,7 @@ struct SettingsView: View {
             group("Voice") {
                 Toggle("Speak answers aloud", isOn: $settings.speakReplies)
                 Toggle("Wake up when I say “Octo”", isOn: $settings.wakeWord)
+                Toggle("Listen while the agent works (say “stop”, “yes”, or change the plan)", isOn: $settings.listenWhileWorking)
                 Text("Say “Octo, open Chrome”, or just “Octo” and then your question. Heard on this Mac only; the microphone light stays on while it waits.")
                     .font(.system(size: 11)).foregroundColor(Color(Brand.slate))
                 HStack {

@@ -13,6 +13,9 @@ public final class WakeWord: @unchecked Sendable {
     public var onCommand: ((String) -> Void)?
     /// What follows the wake word while the user is still talking, for live feedback.
     public var onHeard: ((String) -> Void)?
+    /// Open mode: every utterance counts, no wake word needed. Used while the agent works,
+    /// so the user can steer it by just talking ("no, the other one", "stop").
+    public let requiresWakeWord: Bool
 
     private let engine = AVAudioEngine()
     private let recognizer = SFSpeechRecognizer(locale: Locale.current) ?? SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
@@ -24,7 +27,7 @@ public final class WakeWord: @unchecked Sendable {
     private var started = Date()
     private var timer: Timer?
 
-    public init() {}
+    public init(requiresWakeWord: Bool = true) { self.requiresWakeWord = requiresWakeWord }
 
     /// Why the wake word can't run here, or nil.
     public var problem: String? {
@@ -89,7 +92,7 @@ public final class WakeWord: @unchecked Sendable {
     }
 
     private func partial(_ text: String) {
-        guard running, let after = Self.command(in: text) else { return }
+        guard running, let after = requiresWakeWord ? Self.command(in: text) : text.trimmingCharacters(in: .whitespaces) else { return }
         if after != heard { heard = after; lastChange = Date(); onHeard?(after) }
     }
 
@@ -100,7 +103,8 @@ public final class WakeWord: @unchecked Sendable {
             let pause = h.isEmpty ? 0.9 : 1.2
             guard Date().timeIntervalSince(lastChange) > pause else { return }
             stop()
-            if h.isEmpty { onWake?() } else { onCommand?(h) }
+            if h.isEmpty { if requiresWakeWord { onWake?() } } else { onCommand?(h) }
+            if !requiresWakeWord { start() }      // keep listening for the next thing they say
             return
         }
         if Date().timeIntervalSince(started) > 50 { restart() }

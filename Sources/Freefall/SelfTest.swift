@@ -123,6 +123,13 @@ enum SelfTest {
                              ("git push origin main", false), ("echo 'rm -rf /' > notes.txt", false), ("grep -r rm src", false), ("swift build", false)] {
             check("guard: \(cmd) → \(risky ? "stop" : "pass")", (CommandRisk.check(cmd) != nil) == risky)
         }
+        check("live: 'Stop!' stops", AgentRunner.isStop("Stop!"))
+        check("live: 'stop at the second one' stops", AgentRunner.isStop("stop at the second one"))
+        check("live: 'no, the other one' isn't stop", !AgentRunner.isStop("no, the other one"))
+        check("live: 'Yes.' approves", AgentRunner.isYes("Yes."))
+        check("live: 'go ahead' approves", AgentRunner.isYes("go ahead"))
+        check("live: 'No.' denies", AgentRunner.isNo("No."))
+        check("live: 'no, the other one' isn't a denial", !AgentRunner.isNo("no, the other one"))
         check("questions go to the model", QuickCommand.match("where is the share button?") == nil)
         check("long requests go to the model", QuickCommand.match("open the settings for notifications and sounds") == nil)
         check("finds Safari on disk", AppFinder.find("safari")?.lastPathComponent == "Safari.app")
