@@ -58,6 +58,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // ⌃⌥F: search files by what's in them. The index builds quietly in the background.
         filesHotkey = GlobalHotkey.register(keyCode: kVK_ANSI_F, modifiers: controlKey | optionKey, id: 4) { FileSearchWindow.show() }
         FileIndex.shared.start()
+        // Other AI agents ask Octopod before dangerous shell commands (once their hook is on).
+        AgentGuard.shared.speak = { [weak self] text in self?.session.say(text) }
+        AgentGuard.shared.start()
         CommandBar.shared.onOpen = { [weak self] in self?.session.startLooking() }
         if CommandBar.shared.installHotkey() == nil {
             Log.voiceError("Neither ⌥Space nor ⌃Space is free; open the command bar from the menu or tap right ⌥")
@@ -153,6 +156,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if Settings.shared.wakeWord, let problem = session.wake.problem { wakeItem.toolTip = problem; wakeItem.title = "Listen for “Octo” (unavailable)" }
         menu.addItem(wakeItem)
         menu.addItem(item("Search Files…  ⌃⌥F", #selector(openFiles)))
+        let guarded = AgentGuard.shared.installed.map(\.name).sorted()
+        menu.addItem(item(guarded.isEmpty ? "Agent Guard…" : "Agent Guard: \(guarded.joined(separator: ", "))…", #selector(openGuard)))
         menu.addItem(item("Search History…", #selector(openHistory)))
         menu.addItem(item("Setup Guide…", #selector(openGuide)))
         menu.addItem(item("Settings…", #selector(openSettings), key: ","))
@@ -175,6 +180,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func toggleLive() { session.toggleLive() }
     @objc private func toggleWake() { Settings.shared.wakeWord.toggle() }
     @objc private func openFiles() { FileSearchWindow.show() }
+    @objc private func openGuard() { GuardWindow.show() }
     @objc private func newConversation() { Conversation.shared.clear() }
     @objc private func openHistory() { HistoryWindow.show() }
     @objc private func openPermission(_ sender: NSMenuItem) {

@@ -82,8 +82,8 @@ final class PhoneBridge: ObservableObject {
             case .stop: onStop?()
             case .ask(let text): onAsk?(text)
             case .requestThumbnail: sendThumbnail()
-            case .approveOnce(let id): AgentRunner.shared.phoneApproval(id: id, ok: true)
-            case .deny(let id): AgentRunner.shared.phoneApproval(id: id, ok: false)
+            case .approveOnce(let id): AgentRunner.shared.phoneApproval(id: id, ok: true); AgentGuard.shared.resolve(id: id, allow: true)
+            case .deny(let id): AgentRunner.shared.phoneApproval(id: id, ok: false); AgentGuard.shared.resolve(id: id, allow: false)
             }
         }
     }
