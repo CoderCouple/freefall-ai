@@ -365,8 +365,9 @@ struct OrbView: View {
     }
 
     private let peri = Color(Brand.periwinkle)
-    private let red = Color(NSColor(hex: 0xF87171))
-    private let amber = Color(NSColor(hex: 0xFBBF24))
+    // Monochrome: states are told apart by motion, badge and the word under the orb.
+    private let red = Color.white
+    private let amber = Color.white
     private let size = AgentOrb.size
 
     var body: some View {
@@ -433,7 +434,7 @@ struct OrbView: View {
             .animation(.easeOut(duration: 0.15), value: model.hovered)
             .animation(.easeOut(duration: 0.2), value: look)
             .frame(width: size + AgentOrb.pad, height: size + AgentOrb.pad)
-            .help("Freefall — click to ask, drag to move, right-click for options")
+            .help("Octopod — click to ask, drag to move, right-click for options")
         }
     }
 

@@ -14,7 +14,7 @@ struct ApprovalsView: View {
                 } else {
                     Card {
                         Label12(text: "Nothing waiting")
-                        Text("When Freefall wants to do something risky on your Mac, it asks here.")
+                        Text("When Octopod wants to do something risky on your Mac, it asks here.")
                             .font(FF.sans(15)).foregroundStyle(FF.muted)
                     }
                 }

@@ -1,8 +1,8 @@
-# freefall.
+# Octopod AI
 
 **See. Understand. Act.** One companion. Every application. Any compatible model.
 
-Freefall is an open-source AI companion for macOS. Hold a key, ask about anything on your screen, and a periwinkle cursor flies to the answer and tells you what to do.
+Octopod AI (formerly Freefall) is an open-source AI companion for macOS. Hold a key, ask about anything on your screen, and the octopus flies to the answer and tells you what to do.
 
 > Status: **v0.1 in development.** Not ready for daily use yet.
 
@@ -20,7 +20,7 @@ Freefall is an open-source AI companion for macOS. Hold a key, ask about anythin
 - **Tap right ⌥** to type instead.
 - **Esc** stops speaking and clears the pointer.
 
-Freefall only looks at your screen when you ask. Each question sends one screenshot of the display under your mouse to the model you chose. Speech is recognised on your Mac. Your API key is stored in the macOS Keychain. There is no Freefall server.
+Octopod only looks at your screen when you ask. Each question sends one screenshot of the display under your mouse to the model you chose. Speech is recognised on your Mac. Your API key is stored in the macOS Keychain. There is no Octopod server.
 
 ## Build
 

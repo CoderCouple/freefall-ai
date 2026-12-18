@@ -30,7 +30,7 @@ enum SelfTest {
         print("\n== Prompt ==")
         let text = Prompt.userText("where is share?", screen: screen, recent: [Exchange(question: "hi", answer: "Hello.")])
         check("lists elements with image positions", text.contains("e1 button \"Share\" at 1382,56"), text)
-        check("includes related past turns", text.contains("Related past conversations") && text.contains("- User: hi → Freefall: Hello."))
+        check("includes related past turns", text.contains("Related past conversations") && text.contains("- User: hi → Octopod: Hello."))
         check("question comes last", text.hasSuffix("User: where is share?"))
         check("schema is valid JSON", (try? JSONSerialization.jsonObject(with: Data(Prompt.schemaJSON.utf8))) != nil)
         check("schema puts points before speech", Prompt.schemaJSON.range(of: "\"points\"")!.lowerBound < Prompt.schemaJSON.range(of: "\"speech\"")!.lowerBound)
@@ -113,7 +113,7 @@ enum SelfTest {
         check("policy: sending in Messages asks", asks(Policy.review(.type(text: "hi", into: nil, submit: true), ctx("com.apple.MobileSMS"))))
         check("policy: password field denied", denies(Policy.review(.type(text: "x", into: el, submit: false), ctx("com.apple.Safari", secure: true))))
         check("policy: settings change asks", asks(Policy.review(.click(el), ctx("com.apple.systempreferences", label: "Dark"))))
-        check("policy: never drives Freefall", denies(Policy.review(.click(el), ctx("ai.freefall.app"))))
+        check("policy: never drives Octopod", denies(Policy.review(.click(el), ctx("ai.freefall.app"))))
         check("policy: ⌘Q asks", asks(Policy.review(.key("cmd+q"), ctx("com.apple.TextEdit"))))
         check("policy: typing a search is fine", Policy.review(.type(text: "weather", into: el, submit: false), ctx("com.apple.Safari")) == .allow)
 
@@ -216,9 +216,9 @@ enum SelfTest {
         let screen = ScreenContext(displayBounds: CGRect(origin: .zero, size: size), jpeg: jpeg, imageSize: size,
             elements: [
                 ScreenElement(id: "e1", role: "button", label: "Stop", frame: CGRect(x: size.width * 0.1, y: size.height * 0.82, width: size.width * 0.8, height: 60)),
-                ScreenElement(id: "e2", role: "textfield", label: "Ask Freefall", frame: CGRect(x: size.width * 0.1, y: size.height * 0.74, width: size.width * 0.8, height: 50)),
+                ScreenElement(id: "e2", role: "textfield", label: "Ask Octopod", frame: CGRect(x: size.width * 0.1, y: size.height * 0.74, width: size.width * 0.8, height: 50)),
                 ScreenElement(id: "e3", role: "tab", label: "Approvals", frame: CGRect(x: size.width * 0.42, y: size.height * 0.92, width: 120, height: 50)),
-            ], appName: "Freefall Remote", windowTitle: "", mouse: CGPoint(x: size.width / 2, y: size.height / 2))
+            ], appName: "Octopod Remote", windowTitle: "", mouse: CGPoint(x: size.width / 2, y: size.height / 2))
         let brain = LocalAgentClient(model: Settings.shared.localModel)
         let sem = DispatchSemaphore(value: 0)
         var code: Int32 = 0
@@ -257,9 +257,9 @@ enum SelfTest {
         let screen = ScreenContext(displayBounds: CGRect(origin: .zero, size: size), jpeg: jpeg, imageSize: size,
             elements: [
                 ScreenElement(id: "e1", role: "button", label: "Stop", frame: CGRect(x: size.width * 0.1, y: size.height * 0.82, width: size.width * 0.8, height: 60)),
-                ScreenElement(id: "e2", role: "textfield", label: "Ask Freefall", frame: CGRect(x: size.width * 0.1, y: size.height * 0.74, width: size.width * 0.8, height: 50)),
+                ScreenElement(id: "e2", role: "textfield", label: "Ask Octopod", frame: CGRect(x: size.width * 0.1, y: size.height * 0.74, width: size.width * 0.8, height: 50)),
                 ScreenElement(id: "e3", role: "tab", label: "Approvals", frame: CGRect(x: size.width * 0.42, y: size.height * 0.92, width: 120, height: 50)),
-            ], appName: "Freefall Remote", windowTitle: "", mouse: CGPoint(x: size.width / 2, y: size.height / 2))
+            ], appName: "Octopod Remote", windowTitle: "", mouse: CGPoint(x: size.width / 2, y: size.height / 2))
         let model = OllamaAssistant(model: Settings.shared.localModel)
         let sem = DispatchSemaphore(value: 0)
         var code: Int32 = 0

@@ -156,7 +156,7 @@ struct OnboardingView: View {
         VStack(alignment: .leading, spacing: 26) {
             HStack(spacing: 12) {
                 MarkShape().fill(Color.periwinkle).frame(width: 30, height: 34)
-                (Text("freefall").foregroundColor(.frost) + Text(".").foregroundColor(.periwinkle))
+                Text("Octopod AI").foregroundColor(.frost)
                     .font(.system(size: 24, weight: .heavy))
             }
             .padding(.top, 20)
@@ -240,12 +240,12 @@ struct OnboardingView: View {
                 case .model: model
                 case .accessibility:
                     permission(granted: state.accessibility,
-                               title: "Let Freefall read what’s on screen",
-                               why: "Accessibility lets Freefall read button and field names, so it can point at exactly the right thing. It never clicks in Guide mode.",
+                               title: "Let Octopod read what’s on screen",
+                               why: "Accessibility lets Octopod read button and field names, so it can point at exactly the right thing. It never clicks in Guide mode.",
                                pane: "Privacy_Accessibility", section: "Accessibility")
                 case .screen:
                     permission(granted: state.screen,
-                               title: "Let Freefall see your screen",
+                               title: "Let Octopod see your screen",
                                why: "One screenshot of the display under your mouse, only when you ask a question. Never stored.",
                                pane: "Privacy_ScreenCapture", section: "Screen & System Audio Recording")
                 case .voice: voice
@@ -268,11 +268,11 @@ struct OnboardingView: View {
 
     private var welcome: some View {
         VStack(alignment: .leading, spacing: 22) {
-            heading("See. Understand. Act.", "Freefall lives next to your cursor. Ask about anything on screen and it points at the answer.")
+            heading("See. Understand. Act.", "Octopod lives next to your cursor. Ask about anything on screen and it points at the answer.")
             VStack(spacing: 10) {
                 feature("cursorarrow.rays", "Guide", "Points at buttons, menus and settings, step by step.")
                 feature("waveform", "Live", "Hold right ⌥ and talk. It answers out loud.")
-                feature("lock.shield", "Private by default", "Looks only when you ask. Your key stays in your Keychain. No Freefall server.")
+                feature("lock.shield", "Private by default", "Looks only when you ask. Your key stays in your Keychain. No Octopod server.")
             }
             Text("Setup takes about a minute: a model, then three macOS permissions.")
                 .font(.system(size: 12)).foregroundColor(.slate)
@@ -295,7 +295,7 @@ struct OnboardingView: View {
 
     private var model: some View {
         VStack(alignment: .leading, spacing: 18) {
-            heading("Choose your intelligence", "Freefall uses your own Anthropic API key. Local models (Ollama, MLX) arrive in v0.4.")
+            heading("Choose your intelligence", "Octopod uses your own Anthropic API key. Local models (Ollama, MLX) arrive in v0.4.")
             VStack(alignment: .leading, spacing: 8) {
                 Text("ANTHROPIC API KEY").font(.system(size: 10, weight: .semibold)).foregroundColor(.slate)
                 HStack(spacing: 8) {
@@ -336,19 +336,19 @@ struct OnboardingView: View {
                     }
                     .buttonStyle(PillButton(primary: true))
                 } else if pane == "Privacy_ScreenCapture" && state.screenNeedsRestart {
-                    Button("Restart Freefall") { Onboarding.restart() }.buttonStyle(PillButton(primary: true))
+                    Button("Restart Octopod") { Onboarding.restart() }.buttonStyle(PillButton(primary: true))
                 }
             }
             Text(granted
                  ? (pane == "Privacy_ScreenCapture" && state.screenNeedsRestart ? "macOS applies this after a restart." : "You can change this any time in System Settings.")
-                 : "Find Freefall in the list and turn it on. If it isn’t listed, click + and choose Freefall from your Applications or dist folder.")
+                 : "Find Octopod in the list and turn it on. If it isn’t listed, click + and choose Octopod from your Applications or dist folder.")
                 .font(.system(size: 11)).foregroundColor(.slate).fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private var voice: some View {
         VStack(alignment: .leading, spacing: 16) {
-            heading("Talk to Freefall", "Optional. Speech is recognised on this Mac. Skip this to type questions instead (tap right ⌥).")
+            heading("Talk to Octopod", "Optional. Speech is recognised on this Mac. Skip this to type questions instead (tap right ⌥).")
             VStack(spacing: 10) {
                 voiceRow("mic.fill", "Microphone", "Only while you hold right ⌥.", state.mic)
                 voiceRow("text.bubble.fill", "Speech Recognition", "Turns your words into text on this Mac.", state.speech)
@@ -384,7 +384,7 @@ struct OnboardingView: View {
 
     private var tryIt: some View {
         VStack(alignment: .leading, spacing: 18) {
-            heading("You’re ready to freefall.", state.allDone ? "Everything is set. Try your first question:" : "A few things are still off, so some features won’t work yet. You can finish them later from the menu bar.")
+            heading("You’re all set.", state.allDone ? "Everything is set. Try your first question:" : "A few things are still off, so some features won’t work yet. You can finish them later from the menu bar.")
             TryItIllustration()
             VStack(alignment: .leading, spacing: 8) {
                 tip("Hold right ⌥", "speak, then let go — “where is the Share button?”")
@@ -421,7 +421,7 @@ struct OnboardingView: View {
                 Button("Skip") { state.next() }.buttonStyle(.plain).foregroundColor(.muted).padding(.trailing, 8)
             }
             if state.step == .tryIt {
-                Button("Start using Freefall") { close() }.buttonStyle(PillButton(primary: true))
+                Button("Start using Octopod") { close() }.buttonStyle(PillButton(primary: true))
             } else {
                 Button(state.step == .welcome ? "Get started" : "Continue") { state.next() }
                     .buttonStyle(PillButton(primary: state.step == .welcome || state.isDone(state.step)))
@@ -483,7 +483,7 @@ struct SettingsIllustration: View {
                 VStack(spacing: 0) {
                     appRow("Terminal", on: true, highlight: false)
                     Divider().background(Color.border)
-                    appRow("Freefall", on: granted, highlight: true)
+                    appRow("Octopod", on: granted, highlight: true)
                     Divider().background(Color.border)
                     appRow("Zoom", on: false, highlight: false)
                 }
@@ -502,7 +502,7 @@ struct SettingsIllustration: View {
     private func appRow(_ name: String, on: Bool, highlight: Bool) -> some View {
         HStack(spacing: 10) {
             Group {
-                if name == "Freefall" {
+                if name == "Octopod" {
                     RoundedRectangle(cornerRadius: 5).fill(Color.obsidian)
                         .overlay(MarkShape().fill(Color.periwinkle).padding(4))
                 } else {

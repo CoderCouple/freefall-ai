@@ -54,7 +54,7 @@ struct PairView: View {
             .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(FF.border))
 
-            Text("On your Mac, start phone pairing in Freefall and scan the QR code it shows.")
+            Text("On your Mac, start phone pairing in Octopod and scan the QR code it shows.")
                 .font(FF.sans(14)).foregroundStyle(FF.muted)
 
             HStack {
@@ -126,7 +126,7 @@ struct PairView: View {
             payload = p
             error = nil
         } catch {
-            self.error = "That isn't a Freefall pairing code."
+            self.error = "That isn't a Octopod pairing code."
         }
     }
 

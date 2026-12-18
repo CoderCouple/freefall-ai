@@ -172,7 +172,7 @@ final class RemoteModel {
     /// need a server, which Freefall deliberately does not have.
     private func notify(_ request: ApprovalRequest) {
         let content = UNMutableNotificationContent()
-        content.title = "Freefall needs approval"
+        content.title = "Octopod needs approval"
         content.body = request.summary
         content.sound = .default
         let note = UNNotificationRequest(identifier: "approval-\(request.id)", content: content, trigger: nil)

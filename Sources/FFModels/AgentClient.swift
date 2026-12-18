@@ -34,7 +34,7 @@ public final class AgentClient: AgentBrain, @unchecked Sendable {
     }
 
     static let system = """
-    You are Freefall's agent. You operate the user's Mac to finish the task they gave you, one action at a time.
+    You are Octopod's agent. You operate the user's Mac to finish the task they gave you, one action at a time.
 
     Each turn you get a screenshot of the display under the mouse and a list of labelled elements from the app in \
     front (id, role, label, centre in screenshot pixels). Call exactly one tool per turn:
@@ -77,7 +77,7 @@ public final class AgentClient: AgentBrain, @unchecked Sendable {
          "description": "Finish: the task is complete or can't be done.",
          "input_schema": ["type": "object", "properties": ["summary": ["type": "string"]], "required": ["summary"]]],
         ["name": "search_history",
-         "description": "Search the user's past conversations with Freefall by keywords, when the task refers to something done or said before.",
+         "description": "Search the user's past conversations with Octopod by keywords, when the task refers to something done or said before.",
          "input_schema": ["type": "object", "properties": ["query": ["type": "string"]], "required": ["query"]]],
         ["name": "ask_user",
          "description": "Ask the user one question and stop.",

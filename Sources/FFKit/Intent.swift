@@ -19,7 +19,7 @@ public enum Intent: Equatable, Sendable {
         if s.hasSuffix("?") { return .guide }
         // "Show me how to…" is a request for guidance, not action.
         if s.hasPrefix("show me how") || s.hasPrefix("teach me") || s.hasPrefix("walk me through") { return .guide }
-        for polite in ["please ", "can you ", "could you ", "would you ", "hey freefall ", "freefall ", "go ahead and ", "i want you to ", "i'd like you to "] where s.hasPrefix(polite) {
+        for polite in ["please ", "can you ", "could you ", "would you ", "hey octopod ", "octopod ", "hey freefall ", "freefall ", "go ahead and ", "i want you to ", "i'd like you to "] where s.hasPrefix(polite) {
             s = String(s.dropFirst(polite.count))
         }
         if s.hasSuffix(" for me") || s.contains(" for me ") { return .agent }

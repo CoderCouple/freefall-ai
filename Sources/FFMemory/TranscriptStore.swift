@@ -133,7 +133,7 @@ public final class TranscriptStore: @unchecked Sendable {
         "does", "i", "you", "me", "my", "we", "it", "that", "this", "was", "were", "is", "are", "about", "ask", "asked", "tell",
         "told", "last", "time", "week", "yesterday", "earlier", "before", "previously", "again", "remind", "when", "how", "where",
         "which", "talked", "said", "say", "show", "find", "search", "history", "conversation", "thing", "from", "other", "day",
-        "can", "could", "please", "freefall", "again", "same", "one", "some", "any"]
+        "can", "could", "please", "freefall", "octopod", "again", "same", "one", "some", "any"]
 
     public static func terms(_ q: String) -> [String] {
         q.lowercased().components(separatedBy: CharacterSet.alphanumerics.inverted)

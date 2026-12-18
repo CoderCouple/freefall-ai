@@ -1,10 +1,11 @@
 import AppKit
 
-/// Freefall's palette. The app stays mostly Obsidian; Periwinkle is the one accent.
+/// Octopod AI's palette: monochrome, like Octonote. Black surfaces, white marks.
+/// `periwinkle` and `glacier` keep their names as the accent slots, now white and light grey.
 enum Brand {
     static let obsidian = NSColor(hex: 0x0B0D10)
-    static let periwinkle = NSColor(hex: 0x8B9AFF)
-    static let glacier = NSColor(hex: 0xC7D2FE)
+    static let periwinkle = NSColor(hex: 0xFFFFFF)
+    static let glacier = NSColor(hex: 0xD1D5DB)
     static let frost = NSColor(hex: 0xE5E7EB)
     static let slate = NSColor(hex: 0x6B7280)
 

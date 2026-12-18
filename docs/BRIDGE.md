@@ -1,6 +1,6 @@
 # Phone bridge (FFBridge)
 
-How the iPhone companion, Freefall Remote, talks to the Mac. The code is in `Sources/FFBridge`, the tests are in `Tests/FFBridgeTests` (`swift build && .build/debug/FFBridgeTests`), and the app is in `ios/`. This implements section 11 of ARCHITECTURE.md.
+How the iPhone companion, Octopod Remote, talks to the Mac. The code is in `Sources/FFBridge`, the tests are in `Tests/FFBridgeTests` (`swift build && .build/debug/FFBridgeTests`), and the app is in `ios/`. This implements section 11 of ARCHITECTURE.md.
 
 ## Shape
 
@@ -82,7 +82,7 @@ await server.send(.status(state: .thinking, text: "…"))   // from the event bu
 ## Limitations
 
 - Local network only. Remote access (a relay or a VPN like Tailscale) is future work, and the end-to-end encryption above would carry over unchanged.
-- iOS suspends the app soon after it goes to the background, which closes the connection. Approval notifications are local and only fire during the first moments in the background. Reliable background alerts would need push, and therefore a server, which Freefall deliberately does not have.
+- iOS suspends the app soon after it goes to the background, which closes the connection. Approval notifications are local and only fire during the first moments in the background. Reliable background alerts would need push, and therefore a server, which Octopod deliberately does not have.
 - The phone does not queue commands while offline, so a stale approve can never fire later.
 - Pairing makes one extra connection: the pairing connection closes and the client reconnects in resume mode, which takes about 1 RTT.
 - iOS asks for Local Network permission on first connect. macOS 15 may prompt the Mac app as well.

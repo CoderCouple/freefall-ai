@@ -45,7 +45,7 @@ struct HistoryView: View {
             Text("History").font(.system(size: 20, weight: .semibold)).foregroundColor(Color(Brand.frost)).padding(.top, 18)
             HStack {
                 Image(systemName: "magnifyingglass").foregroundColor(muted)
-                TextField("Search what you asked and what Freefall did…", text: $model.query).textFieldStyle(.plain)
+                TextField("Search what you asked and what Octopod did…", text: $model.query).textFieldStyle(.plain)
                     .font(.system(size: 13)).foregroundColor(Color(Brand.frost))
             }
             .padding(.horizontal, 12).frame(height: 36)
@@ -83,7 +83,7 @@ struct HistoryView: View {
                 Button("Delete all") { TranscriptStore.shared.deleteAll(); model.refresh() }
             }
             .font(.system(size: 12))
-            Text("Saved on this Mac: what you asked and what Freefall said or did. Never screenshots; passwords and keys are masked.")
+            Text("Saved on this Mac: what you asked and what Octopod said or did. Never screenshots; passwords and keys are masked.")
                 .font(.system(size: 11)).foregroundColor(Color(Brand.slate)).padding(.bottom, 16)
         }
         .padding(.horizontal, 22)

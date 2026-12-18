@@ -162,11 +162,11 @@ struct PairView: View {
                 Spacer()
                 Image(systemName: "checkmark.circle.fill").font(.system(size: 54)).foregroundColor(Color(NSColor(hex: 0x34D399)))
                 Text("Paired").font(.system(size: 18, weight: .semibold)).foregroundColor(Color(Brand.frost))
-                Text("iPhone \(device.prefix(8)) can now ask, stop and see what Freefall is doing.")
+                Text("iPhone \(device.prefix(8)) can now ask, stop and see what Octopod is doing.")
                     .font(.system(size: 13)).foregroundColor(Color(NSColor(hex: 0x9CA3AF))).multilineTextAlignment(.center)
                 Spacer()
             } else if let p = bridge.pairing {
-                Text("Open Freefall Remote on your iPhone and scan this code.")
+                Text("Open Octopod Remote on your iPhone and scan this code.")
                     .font(.system(size: 13)).foregroundColor(Color(NSColor(hex: 0x9CA3AF))).multilineTextAlignment(.center)
                 if let qr = Self.qr(p.url) {
                     Image(nsImage: qr).interpolation(.none).resizable().frame(width: 230, height: 230)

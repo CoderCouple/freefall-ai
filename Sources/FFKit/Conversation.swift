@@ -49,7 +49,7 @@ public final class Conversation: @unchecked Sendable {
             switch turn.mode {
             case .agent: return "User asked you to: \(turn.request)\nYou did: \(turn.outcome)"
             case .command: return "User: \(turn.request)\nYou: \(turn.outcome)"
-            default: return "User: \(turn.request)\nFreefall: \(turn.outcome)"
+            default: return "User: \(turn.request)\nOctopod: \(turn.outcome)"
             }
         }
         return "Earlier in this conversation (oldest first). Use it to understand references like \"it\", \"that\" or \"again\":\n"

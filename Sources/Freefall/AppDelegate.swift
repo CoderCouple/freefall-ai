@@ -93,7 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let main = NSMenu()
         let appItem = NSMenuItem()
         appItem.submenu = NSMenu()
-        appItem.submenu?.addItem(withTitle: "Quit Freefall", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appItem.submenu?.addItem(withTitle: "Quit Octopod AI", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         main.addItem(appItem)
 
         let editItem = NSMenuItem()
@@ -127,7 +127,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let hint = NSMenuItem(title: "Hold right ⌥ to talk · \(CommandBar.shared.shortcutLabel) to type", action: nil, keyEquivalent: "")
         hint.isEnabled = false
         menu.addItem(hint)
-        menu.addItem(item("Ask Freefall…  \(CommandBar.shared.shortcutLabel)", #selector(typeQuestion)))
+        menu.addItem(item("Ask Octopod…  \(CommandBar.shared.shortcutLabel)", #selector(typeQuestion)))
         menu.addItem(item(session.live ? "End Live Conversation  ⌃⌥V" : "Start Live Conversation  ⌃⌥V", #selector(toggleLive)))
         menu.addItem(item("Run Agent…  ⌃⌥A", #selector(typeQuestion)))
         let suggestions = Memory.shared.pending.count
@@ -148,7 +148,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(item("Setup Guide…", #selector(openGuide)))
         menu.addItem(item("Settings…", #selector(openSettings), key: ","))
         menu.addItem(.separator())
-        menu.addItem(item("Quit Freefall", #selector(NSApplication.terminate(_:)), key: "q"))
+        menu.addItem(item("Quit Octopod AI", #selector(NSApplication.terminate(_:)), key: "q"))
     }
 
     private func item(_ title: String, _ action: Selector, key: String = "", represented: Any? = nil) -> NSMenuItem {

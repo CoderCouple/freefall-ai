@@ -27,7 +27,7 @@ struct SettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            (Text("freefall").foregroundColor(Color(Brand.frost)) + Text(".").foregroundColor(Color(Brand.periwinkle)))
+            Text("Octopod AI").foregroundColor(Color(Brand.frost))
                 .font(.system(size: 26, weight: .heavy))
             Text("See. Understand. Act.").font(.system(size: 13)).foregroundColor(Color(Brand.slate))
 
@@ -82,7 +82,7 @@ struct SettingsView: View {
                 }
                 Text(settings.elevenLabsKey == nil
                      ? "Optional. With a key, replies are spoken by a human-sounding voice (Flash v2.5). Only the reply text is sent to ElevenLabs, never your screen. Get a key at elevenlabs.io › Developers › API Keys."
-                     : "On. Replies use ElevenLabs; if it fails, Freefall falls back to the Mac voice.")
+                     : "On. Replies use ElevenLabs; if it fails, Octopod falls back to the Mac voice.")
                     .font(.system(size: 11)).foregroundColor(Color(Brand.slate)).fixedSize(horizontal: false, vertical: true)
             }
 
@@ -137,7 +137,7 @@ struct SettingsView: View {
                     Button("Forget everything") { Memory.shared.forgetEverything(); Conversation.shared.clear(); form.refreshMemory() }
                 }
                 .font(.system(size: 11))
-                Text("Plain text files on this Mac. Freefall never stores passwords, keys or card numbers.")
+                Text("Plain text files on this Mac. Octopod never stores passwords, keys or card numbers.")
                     .font(.system(size: 11)).foregroundColor(Color(Brand.slate))
             }
             .onAppear { form.refreshMemory() }
@@ -153,7 +153,7 @@ struct SettingsView: View {
                     }
                 }
                 if Speaker.onlyBasicVoices {
-                    Text("Only basic voices are installed, so replies sound robotic. In Spoken Content › System Voice › Manage Voices, download a Premium English voice (for example Zoe or Ava). Freefall switches to it automatically.")
+                    Text("Only basic voices are installed, so replies sound robotic. In Spoken Content › System Voice › Manage Voices, download a Premium English voice (for example Zoe or Ava). Octopod switches to it automatically.")
                         .font(.system(size: 11)).foregroundColor(Color(Brand.slate)).fixedSize(horizontal: false, vertical: true)
                 }
                 Text("Hold the right ⌥ Option key and speak. Tap it to type instead. Esc stops.")
@@ -181,7 +181,7 @@ enum SettingsWindow {
     static func show() {
         if window == nil {
             let w = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(form: SettingsForm())))
-            w.title = "Freefall Settings"
+            w.title = "Octopod AI Settings"
             w.titlebarAppearsTransparent = true
             w.backgroundColor = Brand.obsidian
             w.styleMask.remove(.resizable)

@@ -1,4 +1,4 @@
-# Freefall architecture
+# Octopod AI architecture
 
 Status: proposed, December 2026. Clicky = `farzaa/clicky` (MIT). Based on reading three codebases: **Glide** (Swift, voice computer-use agent), **Clicky** (Swift, voice + pointing companion) and **Hermes Agent** (Python, memory/skills/scheduling), plus our own v0.1. Nothing is copied wholesale; where an idea came from one of them it says so.
 
@@ -126,7 +126,7 @@ Session (actor, one per app run)
 Every `Action` passes through ordered policies before the executor sees it. Each returns `allow`, `ask(reason)` or `deny(reason)`:
 
 1. **Mode gate.** Guide and Live cannot produce input actions at all: they only point and speak. Only Agent can act.
-2. **Hard denies.** Writing outside the home folder, deleting outside it, sending input to Freefall itself.
+2. **Hard denies.** Writing outside the home folder, deleting outside it, sending input to Octopod itself.
 3. **Effect classification** by action *type and target*, not words: run in a terminal (Return in Terminal/iTerm/Warp/Ghostty…), submit (⌘↩/⌃↩ anywhere, Return in messaging apps), write to protected paths (dot-files, `~/Library`, `~/Applications`; symlinks resolved), delete/trash, purchase/payment fields, system settings, quitting with unsaved work.
 4. **Label heuristics** as a tripwire only: multilingual risky-word list on the clicked element's label.
 5. **Repeat / blind-click / escalation guards** *(Glide)*: block the same action repeated past a limit; refuse coordinate clicks with no visible target; after two failed steps re-plan, after three stop and ask.
@@ -206,7 +206,7 @@ Indicators: the notch island always shows when the mic is on, when a screenshot 
 | Area | State |
 |---|---|
 | Guide | Built: the octopus agent is the hand; ring / arrow / spotlight marks chosen per step, numbered step markers, click to advance |
-| Live | Built: push-to-talk, and a continuing conversation (⌃⌥V) with 8-exchange memory; talking over Freefall interrupts it (its own echo is recognised and ignored) |
+| Live | Built: push-to-talk, and a continuing conversation (⌃⌥V) with 8-exchange memory; talking over Octopod interrupts it (its own echo is recognised and ignored) |
 | Agent (§9) | Built: typed `AgentAction`, mandatory `Policy` (§6) with approvals once / this task / always (revocable in Settings) on screen, island and phone (timeout = deny), one action per turn, before/after probe, undo journal (each app's own Undo), user-override stop. Runs on Claude or the on-device model (`AgentBrain`). "Do it for me" requests are routed to it automatically (`Intent`). |
 | Modules (§3) | Split: `FFKit` (types, prompts, actions, policy, intent, settings; no AppKit), `FFPerception`, `FFModels`, `FFVoice`, `FFBridge`, with `FreefallCore` as the umbrella. `AgentRunner`/`Executor` stay in the app target. |
 | Not yet | `FFPlatform` protocols with fakes for replay tests, pixel fingerprint in the probe, true acoustic echo cancellation |

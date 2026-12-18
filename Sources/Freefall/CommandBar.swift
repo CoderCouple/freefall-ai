@@ -166,7 +166,7 @@ struct CommandBarView: View {
         VStack(spacing: 0) {
             HStack(spacing: 14) {
                 ChevronShape().fill(Color(Brand.periwinkle)).frame(width: 20, height: 15)
-                TextField("Ask Freefall anything…", text: $model.text)
+                TextField("Ask Octopod anything…", text: $model.text)
                     .textFieldStyle(.plain)
                     .font(.system(size: 17))
                     .foregroundColor(Color(Brand.frost))
@@ -182,7 +182,7 @@ struct CommandBarView: View {
                 row(icon: "cursorarrow.rays", title: "Guide me", subtitle: "Point at each step on screen", key: "↵", active: true, action: submit)
                 row(icon: "waveform", title: "Talk it through", subtitle: "A live conversation: it answers, then listens again", key: "⌘ 2", active: false, action: talk)
                     .keyboardShortcut("2", modifiers: .command)
-                row(icon: "cpu", title: "Do it for me", subtitle: "Agent: Freefall does the clicking, asks before anything risky", key: "⌘ 3", active: false, action: agent)
+                row(icon: "cpu", title: "Do it for me", subtitle: "Agent: Octopod does the clicking, asks before anything risky", key: "⌘ 3", active: false, action: agent)
                     .keyboardShortcut("3", modifiers: .command)
             }
             .padding(8)

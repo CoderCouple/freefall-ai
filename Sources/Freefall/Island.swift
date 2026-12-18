@@ -109,12 +109,12 @@ struct IslandView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     HStack(spacing: 6) {
                         if activity.state == .listening {
-                            Circle().fill(Color(NSColor(hex: 0xF87171))).frame(width: 6, height: 6)
+                            Circle().fill(Color.white).frame(width: 6, height: 6)
                         }
                         Text(activity.state.label)
                             .font(.system(size: 11, weight: .semibold, design: .monospaced))
                             .tracking(1.2)
-                            .foregroundColor(activity.state == .error || activity.state == .approval ? Color(NSColor(hex: 0xFBBF24)) : Color(Brand.periwinkle))
+                            .foregroundColor(Color(Brand.periwinkle))
                     }
                 }
                 .padding(.horizontal, 22)

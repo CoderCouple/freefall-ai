@@ -45,7 +45,7 @@ struct HomeView: View {
 
     private var header: some View {
         HStack {
-            Text("freefall.").font(FF.sans(20, .bold)).foregroundStyle(FF.frost)
+            Text("Octopod AI").font(FF.sans(20, .bold)).foregroundStyle(FF.frost)
             Spacer()
             Menu {
                 if let mac = model.paired { Text(mac.serviceName) }
@@ -58,7 +58,7 @@ struct HomeView: View {
 
     private var askBar: some View {
         HStack(spacing: 10) {
-            TextField("", text: $draft, prompt: Text(speech.isRecording ? "Listening…" : "Ask Freefall").foregroundStyle(FF.slate),
+            TextField("", text: $draft, prompt: Text(speech.isRecording ? "Listening…" : "Ask Octopod").foregroundStyle(FF.slate),
                       axis: .vertical)
                 .lineLimit(1...4)
                 .font(FF.sans(16))
@@ -98,7 +98,7 @@ struct HomeView: View {
         .buttonStyle(.plain)
         .disabled(model.link != .connected)
         .opacity(model.link == .connected ? 1 : 0.4)
-        .accessibilityHint("Stops whatever Freefall is doing on your Mac")
+        .accessibilityHint("Stops whatever Octopod is doing on your Mac")
     }
 
     private func sendDraft() {

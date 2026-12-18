@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 CONFIG="${1:-debug}"
 swift build -c "$CONFIG"
-APP=dist/Freefall.app
+APP="dist/Octopod AI.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp ".build/$CONFIG/Freefall" "$APP/Contents/MacOS/Freefall"

@@ -47,7 +47,7 @@ public enum Policy {
 
     public static func review(_ action: AgentAction, _ c: Context) -> Verdict {
         // Never drive Freefall itself (it could approve its own requests).
-        if c.bundleID == ownBundle { return .deny("Freefall doesn’t operate its own windows") }
+        if c.bundleID == ownBundle { return .deny("Octopod doesn’t operate its own windows") }
 
         switch action {
         case .type(let text, _, let submit):

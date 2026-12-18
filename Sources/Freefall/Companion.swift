@@ -262,7 +262,12 @@ final class CompanionView: NSView {
 
         ring.fillColor = Brand.periwinkle.withAlphaComponent(0.08).cgColor
         ring.strokeColor = Brand.periwinkle.cgColor
-        ring.lineWidth = 2
+        ring.lineWidth = 2.5
+        // White marks need a dark edge to show on white pages.
+        ring.shadowColor = NSColor.black.cgColor
+        ring.shadowOpacity = 0.75
+        ring.shadowRadius = 2.5
+        ring.shadowOffset = .zero
 
         bubble.backgroundColor = Brand.obsidian.withAlphaComponent(0.94).cgColor
         bubble.borderColor = Brand.periwinkle.withAlphaComponent(0.35).cgColor
@@ -278,7 +283,7 @@ final class CompanionView: NSView {
         // The "freefall" name tag that rides beside the chevron while idle.
         nameTag.backgroundColor = Brand.periwinkle.cgColor
         nameTag.cornerRadius = 6
-        tagText.string = "freefall"
+        tagText.string = "octopod"
         tagText.font = Brand.font(11, weight: .medium)
         tagText.fontSize = 11
         tagText.foregroundColor = Brand.obsidian.cgColor
@@ -294,7 +299,7 @@ final class CompanionView: NSView {
         arrow.lineCap = .round
         arrow.lineJoin = .round
         arrow.shadowColor = NSColor.black.cgColor
-        arrow.shadowOpacity = 0.35
+        arrow.shadowOpacity = 0.75
         arrow.shadowRadius = 3
         arrow.shadowOffset = .zero
 
@@ -388,6 +393,10 @@ final class CompanionView: NSView {
         r.fillColor = nil
         r.strokeColor = Brand.periwinkle.cgColor
         r.lineWidth = 2
+        r.shadowColor = NSColor.black.cgColor
+        r.shadowOpacity = 0.7
+        r.shadowRadius = 2.5
+        r.shadowOffset = .zero
         layer?.insertSublayer(r, below: ring)
         let grow = CABasicAnimation(keyPath: "transform.scale"); grow.fromValue = 1; grow.toValue = 1.35
         let fade = CABasicAnimation(keyPath: "opacity"); fade.fromValue = 0.9; fade.toValue = 0
