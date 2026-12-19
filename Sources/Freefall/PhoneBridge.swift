@@ -22,6 +22,7 @@ final class PhoneBridge: ObservableObject {
 
     private var server: BridgeServer?
     private var watch: AnyCancellable?
+    private var capturing = false
 
     func start() async {
         guard server == nil else { return }
@@ -112,10 +113,15 @@ final class PhoneBridge: ObservableObject {
     }
 
     /// Only ever in reply to the phone asking; the bridge refuses to send unrequested screens.
+    /// The phone's live view asks for each frame; one capture at a time, so a slow Mac drops
+    /// frames instead of queueing them.
     private func sendThumbnail() {
+        guard !capturing else { return }
+        capturing = true
         Task {
-            guard let screen = try? await ScreenReader.capture() else { return }
-            send(.screenThumbnail(jpeg: screen.jpeg, takenAt: Date()))
+            defer { capturing = false }
+            guard let jpeg = try? await ScreenReader.frame() else { return }
+            send(.screenThumbnail(jpeg: jpeg, takenAt: Date()))
         }
     }
 }

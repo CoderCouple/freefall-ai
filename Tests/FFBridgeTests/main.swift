@@ -266,7 +266,7 @@ await test("gate: thumbnail requests are rate limited") {
     let now = Date()
     var g = CommandGate()
     expect(g.admit(.requestThumbnail, now: now) == .requestThumbnail, "first")
-    expect(g.admit(.requestThumbnail, now: now.addingTimeInterval(0.2)) == nil, "too soon")
+    expect(g.admit(.requestThumbnail, now: now.addingTimeInterval(0.05)) == nil, "too soon")
     expect(g.admit(.requestThumbnail, now: now.addingTimeInterval(1.5)) == .requestThumbnail, "later")
 }
 

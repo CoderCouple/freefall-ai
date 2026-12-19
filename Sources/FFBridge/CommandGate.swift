@@ -18,7 +18,8 @@ public enum BridgeCommand: Equatable, Sendable {
 /// Validates untrusted phone input. Pure state, so it is unit-tested directly.
 public struct CommandGate: Sendable {
     public static let maxAskLength = 2_000
-    public static let thumbnailInterval: TimeInterval = 1
+    /// Live view: the phone asks for each frame, at most about 7 a second.
+    public static let thumbnailInterval: TimeInterval = 0.14
 
     private var pending: [String: Date] = [:]
     private var lastThumbnailRequest: Date?

@@ -22,6 +22,18 @@ final class RemoteModel {
     private(set) var thumbnail: UIImage?
     private(set) var thumbnailTakenAt: Date?
     private(set) var awaitingThumbnail = false
+    /// Live view: the Screen tab is open and frames keep coming.
+    private(set) var live = false
+    private(set) var fps = 0
+    private var liveTask: Task<Void, Never>?
+    private var frameTimes: [Date] = []
+    /// Screens showing the live view (the tab, full screen). Streams while any is on screen.
+    private var viewers = 0
+    private(set) var paused = false
+
+    func viewerAppeared() { viewers += 1; if !paused { startLive() } }
+    func viewerLeft() { viewers = max(0, viewers - 1); if viewers == 0 { stopLive() } }
+    func togglePause() { paused.toggle(); paused ? stopLive() : startLive() }
     var lastError: String?
     /// Bumped when an approval arrives so the UI can switch to it.
     private(set) var approvalArrivals = 0
@@ -93,6 +105,7 @@ final class RemoteModel {
 
     func scenePhaseChanged(active: Bool) {
         isActive = active
+        if !active { stopLive() } else if viewers > 0, !paused { startLive() }
         if active, let client { Task { await client.reconnectNow() } }
     }
 
@@ -122,6 +135,9 @@ final class RemoteModel {
             thumbnail = UIImage(data: jpeg)
             thumbnailTakenAt = takenAt
             awaitingThumbnail = false
+            let now = Date()
+            frameTimes = frameTimes.filter { now.timeIntervalSince($0) < 1 } + [now]
+            fps = frameTimes.count
         case let .error(message):
             lastError = message
         case .pong:
@@ -163,6 +179,37 @@ final class RemoteModel {
     func requestThumbnail() {
         awaitingThumbnail = true
         send(.requestThumbnail)
+    }
+
+    /// Streams the Mac's screen while the Screen tab is visible: ask for a frame, wait for it
+    /// (or a second), ask again, at most ~6 a second. The Mac only ever sends frames it was asked
+    /// for, so leaving the tab or locking the phone stops the stream.
+    func startLive() {
+        guard liveTask == nil else { return }
+        live = true
+        liveTask = Task { [weak self] in
+            while let self, self.live, !Task.isCancelled {
+                guard self.link == .connected, self.isActive else {
+                    try? await Task.sleep(nanoseconds: 500_000_000); continue
+                }
+                let asked = Date()
+                self.requestThumbnail()
+                while self.awaitingThumbnail, Date().timeIntervalSince(asked) < 1, !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: 20_000_000)
+                }
+                let wait = 0.16 - Date().timeIntervalSince(asked)
+                if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
+            }
+        }
+    }
+
+    func stopLive() {
+        live = false
+        liveTask?.cancel()
+        liveTask = nil
+        awaitingThumbnail = false
+        fps = 0
+        frameTimes = []
     }
 
     // MARK: Notifications

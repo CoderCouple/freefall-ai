@@ -31,6 +31,33 @@ public enum ScreenReader {
         CGEvent(source: nil)?.location ?? .zero
     }
 
+    /// One frame for the phone's live view: the display under the mouse, Octopod's own overlays
+    /// included (so the octopus is visible guiding), smaller and lighter than a model screenshot,
+    /// and without the accessibility read.
+    public static func frame(maxEdge: CGFloat = 1280, quality: CGFloat = 0.55) async throws -> Data {
+        var id: CGDirectDisplayID = 0
+        var count: UInt32 = 0
+        CGGetDisplaysWithPoint(mouseLocation(), 1, &id, &count)
+        if count == 0 { id = CGMainDisplayID() }
+        let bounds = CGDisplayBounds(id)
+        let content: SCShareableContent
+        do { content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true) }
+        catch { throw Failure.captureFailed(error.localizedDescription) }
+        guard let display = content.displays.first(where: { $0.displayID == id }) else { throw Failure.noDisplay }
+        let filter = SCContentFilter(display: display, excludingWindows: [])
+        let scale = min(CGFloat(filter.pointPixelScale), maxEdge / max(bounds.width, bounds.height))
+        let config = SCStreamConfiguration()
+        config.width = Int(bounds.width * scale)
+        config.height = Int(bounds.height * scale)
+        config.showsCursor = true
+        let cg: CGImage
+        do { cg = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config) }
+        catch { throw Failure.captureFailed(error.localizedDescription) }
+        guard let jpeg = NSBitmapImageRep(cgImage: cg).representation(using: .jpeg, properties: [.compressionFactor: quality])
+        else { throw Failure.captureFailed("could not encode image") }
+        return jpeg
+    }
+
     public static func capture() async throws -> ScreenContext {
         let mouse = mouseLocation()
         var id: CGDirectDisplayID = 0
